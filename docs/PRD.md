@@ -5,14 +5,22 @@ Label: **[INAV]** dari source commit c032abc83678f24b2ba27cf9299739389cd77d15, *
 ## 1. Latar belakang
 Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori Man-Machine sebelum dan selama membangun perangkat keras.
 
-## 2. Tujuan
-1. Latihan pilot FPV pada arena SAFMC dengan radio asli.
-2. Membandingkan baterai dan propeller (waktu terbang, thrust, arus, kelincahan).
-3. Menguji strategi misi: urutan tugas, muatan per trip, perkiraan skor.
+## 2. Tujuan (misi simulasi)
+| ID | Misi | Prioritas |
+|---|---|---|
+| G-1 | Strategi terbaik untuk full misi sesuai booklet, dinilai dari skor, waktu sampai poin terakhir, konsistensi, dan sisa baterai | MVP |
+| G-2 | Spesifikasi baterai dan propeller terbaik (hasil final butuh kalibrasi M1.5) | MVP; layar perbandingan M6 |
+| G-3 | Kapasitas angkut optimal terhadap waktu, kelincahan, batas 2,5 kg, maksimal 6 trip | MVP |
+| G-4 | Syarat desain carrier: berat, posisi pasang, pengaruh CG | MVP |
+| G-5 | Teknik pelepasan: tinggi dan kecepatan drop agar payload berhenti di zona | MVP |
+| G-6 | Latihan pilot FPV dengan TX16S | MVP |
+| G-7 | Rencana darurat: ganti baterai, drone cadangan, melewati tugas | sesudah MVP |
+| G-8 | Bahan presentasi Aerial Platform: grafik pemilihan baterai, prop, berat | sesudah MVP |
 
 ### Bukan tujuan (versi 1)
 - Simulasi mekanisme payload secara fisik.
 - SITL firmware asli (INAV).
+- Tuning PID/rates INAV untuk drone asli.
 - Otonomi, multiplayer, aerodinamika CFD.
 - Bukti flightworthiness untuk video lomba. **[Aturan]** simulasi tidak boleh dipakai untuk itu.
 
