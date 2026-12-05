@@ -2,22 +2,27 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<title>SAFMC 2027 Man-Machine FPV Simulator (M4 demo)</title>
+<title>SAFMC 2027 Man-Machine FPV Simulator (M5 + Pilot Virtual)</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:13px monospace}
-  #hud{position:fixed;left:8px;top:8px;background:#0008;padding:6px 8px;white-space:pre;pointer-events:none}
-  #warn{position:fixed;left:8px;bottom:8px;background:#7a1f1fcc;padding:6px 8px;max-width:520px}
-  #help{position:fixed;right:8px;top:8px;background:#0008;padding:6px 8px;white-space:pre}
+  html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:11px/1.35 monospace}
+  #hud{position:fixed;left:8px;top:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:52vw;pointer-events:none;border-left:3px solid #38bdf8}
+  #help{position:fixed;right:8px;top:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:42vw}
+  #events{position:fixed;right:8px;bottom:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:42vw;color:#cbd5e1}
+  #warn{position:fixed;left:8px;bottom:8px;background:#7a1f1fcc;padding:6px 8px;max-width:52vw}
 </style>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="hud"></div>
-<div id="help">Spasi: arm (SA)   K: kill (SB)   L: link loss
-Panah: roll/pitch   A/D: yaw   W/S: throttle
-M: mode acro/angle/horizon   C: kamera FPV/chase
-R: reset</div>
-<div id="warn">DEMO: fisika memakai nilai SINTETIS (belum terkalibrasi), arena = koordinat estimasi, tinggi dinding TBD (visual 2 m), FOV/tilt kamera TBD (visual). Bukan data drone SAFMC.</div>
+<div id="help">P: Pilot Virtual ON/OFF (G-9, mode Angle)
+Spasi: arm (SA)  K: kill (SB)  L: link loss
+Panah: roll/pitch  A/D: yaw  W/S: throttle
+F: pickup (tahan)  G: drop (tahan)
+B: ganti baterai (Launchpad)  N: drone cadangan
+M: mode acro/angle/horizon  C: kamera FPV/chase/atas
+1/2/4: kecepatan 1x/2x/4x  R: reset misi</div>
+<div id="events"></div>
+<div id="warn">DEMO: fisika SINTETIS (belum terkalibrasi M1.5), arena = koordinat estimasi, parameter pilot virtual = ESTIMASI, tinggi dinding/FOV/tilt TBD. Bukan data drone SAFMC.</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

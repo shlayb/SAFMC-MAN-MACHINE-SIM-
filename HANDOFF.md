@@ -1,31 +1,32 @@
 ﻿# Handoff
 ## Status (2026-12-05)
-- Dokumentasi selesai: PRD v1.1 (misi G-1..G-8), ringkasan arena, spek, referensi fisika dan INAV, log di progress/.
+- Dokumentasi selesai: PRD v1.1 (misi G-1..G-9), ringkasan arena, spek, referensi fisika dan INAV, log di progress/.
 - M1 selesai: data/*.json (arena asumsi, mission, drone, control, motor, prop, baterai), tiap nilai berlabel sumber. Nilai komponen masih banyak TBD.
-- M2 selesai: src/physics (6-DOF, motor, baterai, massa dinamis, RK4); `npm test` 6 tes lulus (T-01, T-02, T-06, dll). Memakai nilai SINTETIS di tests/fixture.js, bukan data drone.
-- Keputusan 2026-12-05: pilot virtual (G-9, M5.5) setelah M5; mulai mode Angle, Acro menyusul.`r`n- Keputusan 2026-12-05: acuan INAV 9.0.1, tanpa SITL; src/control satu-satunya flight controller.`r`n- Lisensi repo: GPL-3.0 (LICENSE).
-- `diff all` drone diterima: INAV 9.0.1 (docs/inav-diff-all-9.0.1.txt), ringkasan dan risiko di docs/control-inav.md.
-- M3 selesai (sesi 014): src/control (rc, filters, pid, level, mixer, controller); T-03/T-04/T-05/T-07a/T-07b lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source (bukan firmware). `npm test` 20 lulus. Sebut "INAV control-law approximation", bukan "setara INAV".
-- M4 tahap 1 (sesi 016): web/ arena 3D + FPV/chase + keyboard/gamepad (demo, fisika sintetis), src/render/coords.js, src/data/loader.js (lapor TBD). Jalankan: node serve.js lalu buka http://localhost:8080/web/index.html. npm test 24 lulus.`r`n- Belum ada: cfg fisika dari data drone (masih TBD), tabrakan dinding, pemetaan TX16S terverifikasi, misi (M5), uji kesetaraan terhadap firmware (SITL/harness TBD), filter gyro/Kalman/D-boost.
+- M2 selesai: src/physics (6-DOF, motor, baterai, massa dinamis, RK4); memakai nilai SINTETIS (`src/data/synthetic.js`), bukan data drone.
+- Lisensi repo: GPL-3.0 (`LICENSE`, SPDX `GPL-3.0-only`).
+- `diff all` drone diterima: INAV 9.0.1 (`docs/inav-diff-all-9.0.1.txt`), ringkasan dan risiko di `docs/control-inav.md`.
+- M3 selesai (sesi 014): `src/control` (rc, filters, pid, level, mixer, controller); T-03/T-04/T-05/T-07a/T-07b lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source 9.0.1 (tanpa SITL, keputusan sesi 015). Sebut "INAV control-law approximation", bukan "setara INAV".
+- M4 + M5 + M5.5 selesai tahap demo (sesi 016, 018):
+  - `src/world` (tabrakan dinding/lantai, overfly, red line, lintasan payload M-08), `src/mission/engine.js` (aturan, unlock, trip, skor, pelanggaran, drone cadangan, ganti baterai, massa dinamis), `src/pilot` (A* + kurva halus + Pilot Virtual G-9 mode Angle mirip manusia berlabel estimasi).
+  - `web/`: arena 3D, visual semua payload, OSD lengkap, kamera FPV/chase/atas, Pilot Virtual toggle (`P`), kecepatan `1x/2x/4x`. Jalankan: `node serve.js` lalu buka `http://localhost:8080/web/index.html`.
+  - `npm test`: 33 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9).
+- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, ekspor CSV, impor `diff all`, Althold P2), filter gyro/Kalman/D-boost.
 
 ## Keputusan
-- Teknologi Three.js; kendali mengacu INAV (tanpa tujuan tuning PID drone asli).
-- Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, radio TX16S.
-- Mekanisme payload ditunda, diganti variabel waktu.
+- Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).
+- Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, radio TX16S (Arm = SA, Kill = SB).
+- Mekanisme payload ditunda, diganti variabel waktu (`t_pickup` / `t_drop`).
 - Aturan mengacu booklet v1.0.
 - Frame arena.json: x ke kanan, y ke atas, z ke atas; NED: N = y, E = x, D = -z. Koordinat dinding/zona = estimasi dari gambar booklet (tidak berskala).
-- Kode: JS ESM tanpa dependensi, Node 22+, uji dengan node:test. State fisika berupa array datar (IDX di drone.js).
+- Kode: JS ESM tanpa dependensi, Node 22+, uji dengan `node:test`. State fisika berupa array datar (`IDX` di `drone.js`).
+- Pilot virtual (G-9, M5.5): output stick PWM ke `FlightController`, mulai mode Angle, Acro menyusul.
 - Lisensi GPL-3.0 (`GPL-3.0-only`).
 
-
 ## Langkah berikutnya
-1. (Selesai sesi 015) Acuan INAV 9.0.1, tanpa SITL; E-01..E-04 = hitung tangan.
-2. M4 lanjut: uji terbang manual + pemetaan TX16S (axis, switch SA/SB) oleh pemilik; tabrakan dinding/batas arena; lalu M5 (tabrakan dinding, pickup/drop, skor), kemudian M5.5 pilot virtual (G-9).
-3. Review data/arena.json terhadap layout tim.
-4. Konfirmasi arti "6 payload" dan t_pickup/t_drop (estimasi 5 s / 2 s).
-5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai, tipe prop, susunan sel EVE 50PL.
-6. Fisika tertunda: batas arus ESC, kontak lantai, f(J_adv). Kendali tertunda: filter gyro, Kalman, D-boost, rc smoothing.
+1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
+2. M6: runner simulasi batch multi-seed (evaluasi G-1..G-5 otomatis dengan Pilot Virtual), layar perbandingan konfigurasi/baterai (K-04), ekspor CSV (K-03), impor `diff all` INAV, Pilot Virtual mode Acro.
+3. Review `data/arena.json` terhadap layout tim.
+4. Konfirmasi arti "6 payload" dan `t_pickup`/`t_drop` (estimasi 5 s / 2 s).
+5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai (CNHL & EVE 50PL), tipe prop, uji jatuh payload.
+6. Fisika tertunda: batas arus ESC, `f(J_adv)`. Kendali tertunda: filter gyro, Kalman, D-boost, rc smoothing.
 7. Konfirmasi booklet v2.0 dan arah putar prop drone asli (tanda yaw). Format pesanan serving counter, tinggi dinding, letak net: TBD.
-
-
-

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Arena 3D dari data/arena.json (koordinat estimasi). Konversi ke Three hanya lewat src/render/coords.js.
+// Arena 3D, drone, visual payload, dan garis lintasan dari data/arena.json.
+// Konversi ke Three hanya lewat src/render/coords.js.
 import * as THREE from 'three';
-import { arenaToThree } from '../src/render/coords.js';
+import { arenaToThree, nedToThree } from '../src/render/coords.js';
 
 const WALL_H_VISUAL = 2.0; // tinggi dinding TBD di data; hanya untuk tampilan
 
@@ -40,7 +41,7 @@ export function buildArena(arena) {
     const len = Math.hypot(x2 - x1, y2 - y1);
     const m = new THREE.Mesh(new THREE.BoxGeometry(len, WALL_H_VISUAL, 0.08), wallMat);
     m.position.set(...arenaToThree([(x1 + x2) / 2, (y1 + y2) / 2, WALL_H_VISUAL / 2]));
-    m.rotation.y = Math.atan2(y2 - y1, x2 - x1); // arena y -> Three -z, jadi sudut positif memutar searah
+    m.rotation.y = Math.atan2(y2 - y1, x2 - x1);
     g.add(m);
   }
   const rl = arena.red_line;
@@ -61,11 +62,102 @@ export function buildDroneMesh() {
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8800 }));
   nose.position.set(0, 0.02, -0.11); // depan body (Three -z)
   d.add(nose);
-  // lengan dan motor di posisi FRD sintetis (+-0.08, +-0.08) -> Three (r, 0, -f)
   for (const [f, r] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.01, 16), new THREE.MeshBasicMaterial({ color: 0x66aaff, transparent: true, opacity: 0.5 }));
     m.position.set(r * 0.08, 0.03, -f * 0.08);
     d.add(m);
   }
+  const cargo = new THREE.Group();
+  cargo.name = 'cargo';
+  d.add(cargo);
   return d;
+}
+
+function makePayloadMesh(type) {
+  if (type === 'foam_ball') {
+    return new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), new THREE.MeshLambertMaterial({ color: 0xf7fafc }));
+  }
+  if (type === 'cube_beanbag') {
+    return new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), new THREE.MeshLambertMaterial({ color: 0xed8936 }));
+  }
+  const col = type === 'green_beanbag' ? 0x2f855a : 0xe53e3e;
+  return new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.12), new THREE.MeshLambertMaterial({ color: col }));
+}
+
+export class PayloadVisuals {
+  constructor(scene, droneMesh) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.cargoGroup = droneMesh.getObjectByName('cargo');
+    this.fieldMeshes = new Map();
+    this.droppedMeshes = new Map();
+    this.lastCarriedSig = '';
+    this.pathLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: 0x00e5ff })
+    );
+    scene.add(this.pathLine);
+  }
+
+  sync(mission, pathXY = null) {
+    for (const item of mission.fieldPayloads) {
+      let mesh = this.fieldMeshes.get(item.id);
+      if (!mesh) {
+        mesh = makePayloadMesh(item.type);
+        const h = item.type === 'foam_ball' ? 0.045 : item.type === 'cube_beanbag' ? 0.03 : 0.025;
+        mesh.position.set(...arenaToThree([item.pos[0], item.pos[1], h]));
+        this.group.add(mesh);
+        this.fieldMeshes.set(item.id, mesh);
+      }
+      mesh.visible = item.state === 'field';
+    }
+
+    const activeIds = new Set();
+    for (const pl of mission.dropped) {
+      activeIds.add(pl.id);
+      let mesh = this.droppedMeshes.get(pl.id);
+      if (!mesh) {
+        mesh = makePayloadMesh(pl.type);
+        this.group.add(mesh);
+        this.droppedMeshes.set(pl.id, mesh);
+      }
+      mesh.position.set(...nedToThree(pl.p));
+    }
+    for (const [id, mesh] of this.droppedMeshes) {
+      if (!activeIds.has(id)) {
+        this.group.remove(mesh);
+        this.droppedMeshes.delete(id);
+      }
+    }
+
+    const sig = mission.carried.map((c) => c.type).join(',');
+    if (sig !== this.lastCarriedSig) {
+      this.lastCarriedSig = sig;
+      while (this.cargoGroup.children.length) this.cargoGroup.remove(this.cargoGroup.children[0]);
+      mission.carried.forEach((c, i) => {
+        const m = makePayloadMesh(c.type);
+        m.scale.setScalar(0.75);
+        m.position.set((i % 2 === 0 ? -0.03 : 0.03), -0.05 - Math.floor(i / 2) * 0.04, 0);
+        this.cargoGroup.add(m);
+      });
+    }
+
+    if (pathXY && pathXY.length >= 2) {
+      const pts = pathXY.map(([x, y]) => new THREE.Vector3(...arenaToThree([x, y, 0.9])));
+      this.pathLine.geometry.dispose();
+      this.pathLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      this.pathLine.visible = true;
+    } else {
+      this.pathLine.visible = false;
+    }
+  }
+
+  clear() {
+    for (const m of this.fieldMeshes.values()) this.group.remove(m);
+    for (const m of this.droppedMeshes.values()) this.group.remove(m);
+    this.fieldMeshes.clear();
+    this.droppedMeshes.clear();
+    this.lastCarriedSig = '';
+    while (this.cargoGroup.children.length) this.cargoGroup.remove(this.cargoGroup.children[0]);
+  }
 }

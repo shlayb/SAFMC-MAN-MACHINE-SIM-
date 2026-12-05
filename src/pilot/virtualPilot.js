@@ -1,0 +1,577 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Pilot Virtual (G-9, M5.5): menghasilkan perintah stick PWM (1000..2000) ke FlightController mode Angle.
+// Bukan gerak linear: jalur melengkung (pure-pursuit + perlambatan tikungan), yaw menghadap arah terbang (FPV),
+// serta sifat pilot manusia (tunda reaksi, penghalusan & batas laju stick, tremor kecil, noise persepsi, variasi tiap run).
+// Semua parameter perilaku manusia berlabel ESTIMASI sampai dikalibrasi dengan rekaman terbang manusia (TBD).
+// Modul murni tanpa Three.js, deterministik untuk seed yang sama.
+import { rcLookup } from '../control/rc.js';
+import { nedToArena } from '../world/arena.js';
+import { makeRng } from '../mission/engine.js';
+import { ArenaPlanner } from './planner.js';
+
+export const HUMAN_PILOT_ESTIMATE = {
+  // Semua nilai di bawah adalah ESTIMASI (belum dikalibrasi dengan log terbang manusia)
+  reactionDelayS: 0.12,       // tunda reaksi visual-motorik ~120 ms (rentang manusia 100-250 ms)
+  perceptionPosNoiseM: 0.05,  // drift persepsi posisi FPV saat jelajah (m)
+  perceptionVelNoiseMps: 0.06,// noise persepsi kecepatan (m/s)
+  stickLpfHz: 7.0,            // bandwidth gerakan jempol manusia (Hz)
+  stickSlewUsPerS: 2400,      // batas kecepatan gerak stick (us/s)
+  tremorUs: 6.0,              // getaran halus jempol (us)
+  cruiseSpeedMps: 3.0,        // kecepatan jelajah di koridor lurus (m/s)
+  cornerSpeedMps: 1.3,        // kecepatan di tikungan tajam (m/s)
+  cruiseAltM: 1.05,           // ketinggian terbang aman di bawah dinding 2 m
+  pickupAltM: 0.50,           // hover rendah di zona pickup (menghindari sentuh lantai di luar zona)
+  dropAltM: 0.55,             // hover rendah saat lepas payload (mengurangi pantulan)
+  maxTiltCmdDeg: 28,          // kemiringan maksimal yang dipakai pilot dalam ruangan
+  source: 'estimasi',
+};
+
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const wrapPi = (a) => {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+};
+
+/** Balikkan kurva rcLookup(defl, expo) ke stick deflection -500..500 (binary search). */
+function invRcLookup(targetRc, expo) {
+  const sgn = targetRc < 0 ? -1 : 1;
+  const tgt = Math.min(500, Math.abs(targetRc));
+  let lo = 0, hi = 500;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (rcLookup(mid, expo) < tgt) lo = mid;
+    else hi = mid;
+  }
+  return sgn * (lo + hi) * 0.5;
+}
+
+/** Hitung sudut yaw NED (rad, 0 = Utara/+y arena, +pi/2 = Timur/+x arena) dari quaternion body->world. */
+function yawFromQuat(q) {
+  const [w, x, y, z] = q;
+  return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+}
+
+function tiltCosFromQuat(q) {
+  const [, x, y] = q;
+  return Math.max(0.4, 1 - 2 * (x * x + y * y));
+}
+
+export class VirtualPilot {
+  /**
+   * arena: data/arena.json, controlCfg: data/control.json
+   * opts: { seed, human, hoverThrottle01 }
+   */
+  constructor(arena, controlCfg, opts = {}) {
+    this.arena = arena;
+    this.controlCfg = controlCfg;
+    this.planner = new ArenaPlanner(arena, { clearanceM: opts.clearanceM ?? 0.72 });
+    this.params = { ...HUMAN_PILOT_ESTIMATE, ...(opts.human ?? {}) };
+    this.seed = opts.seed ?? 1;
+    this.nominalHoverThr = opts.hoverThrottle01 ?? 0.33; // estimasi awal; adaptif via hoverTrim
+    this.expoRP = controlCfg.rc.rc_expo.value;
+    this.expoY = controlCfg.rc.rc_yaw_expo.value;
+    this.maxAngleDeg = controlCfg.angle_horizon.max_angle_deg.value;
+    this.maxYawRateDps = controlCfg.rc.rate_yaw_x10dps.value * 10;
+    this.idleUs = Math.trunc(
+      controlCfg.rc.min_command.value +
+      ((controlCfg.rc.max_throttle.value - controlCfg.rc.min_command.value) / 100) * controlCfg.rc.throttle_idle_percent.value
+    );
+    this.minCheck = controlCfg.rc.min_check.value;
+    this.reset(this.seed);
+  }
+
+  reset(seed = this.seed) {
+    this.seed = seed;
+    this.rng = makeRng(seed);
+    // Variasi kecil gaya pilot per run (konsistensi G-1)
+    const jitter = () => (this.rng() - 0.5) * 2;
+    this.runSpeedScale = 1.0 + 0.08 * jitter();
+    this.runDelayS = Math.max(0.05, this.params.reactionDelayS * (1.0 + 0.15 * jitter()));
+
+    this.time = 0;
+    this.delayBuf = [];
+    this.armStepCount = 0;
+    this.armedIssued = false;
+
+    // Noise persepsi Ornstein-Uhlenbeck (halus, tidak melompat acak per 500 us)
+    this.ouPos = [0, 0, 0];
+    this.ouVel = [0, 0, 0];
+    this.ouTremor = [0, 0, 0, 0];
+
+    // Keadaan filter stick jempol
+    this.stick = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000 };
+    this.hoverTrim = 0; // adaptasi beban payload & sag baterai
+    this.zInt = 0;
+
+    // Otak misi
+    this.phase = 'arming';
+    this.task = null;
+    this.path = [];
+    this.pathIdx = 0;
+    this.holdTimer = 0;
+    this.waitSettleTimer = 0;
+    this.statusText = 'menyiapkan arming';
+  }
+
+  /** Pilih tugas berikutnya berdasarkan status MissionEngine (G-1 strategi otomatis). */
+  chooseNextTask(mission, droneXY) {
+    const zoneById = (id) => this.arena.zones.find((z) => z.id === id);
+    const carriedCount = (type) => mission.carried.filter((p) => p.type === type).length;
+    const totalNeeded = (type) =>
+      mission.orders.reduce((s, o) => s + Math.max(0, o.needs[type] - o.delivered[type]), 0);
+
+    // 1. Jika semua pesanan selesai -> pulang ke Launchpad
+    if (mission.allOrdersCompleted() && mission.carried.length === 0) {
+      return {
+        kind: 'return_home',
+        targetXY: [...this.arena.launchpad_start.pos],
+        altM: 0.4,
+        label: 'misi selesai -> pulang Launchpad',
+      };
+    }
+
+    const freeSlots = mission.opts.capacity - mission.carried.length;
+    const greenStillNeeded = Math.max(0, totalNeeded('foam_ball') - mission.availableUnlockedToTake('foam_ball') - carriedCount('foam_ball') - carriedCount('green_beanbag'));
+    const redStillNeeded = Math.max(0, totalNeeded('cube_beanbag') - mission.availableUnlockedToTake('cube_beanbag') - carriedCount('cube_beanbag') - carriedCount('red_beanbag'));
+    const fieldGreen = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'green_beanbag').length;
+    const fieldRed = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'red_beanbag').length;
+
+    // 1b. Jika masih berada di sisi pantry/launchpad (y < 5), penuhi kapasitas beanbag dulu sebelum keluar red line
+    if (droneXY[1] < 5 && mission.trips < mission.maxTrips && freeSlots > 0) {
+      if (greenStillNeeded > 0 && fieldGreen > 0) {
+        const z = zoneById('pickup_pantry');
+        return {
+          kind: 'pickup',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.pickupAltM,
+          payloadType: 'green_beanbag',
+          count: 1,
+          label: 'ambil green_beanbag di Pantry',
+        };
+      }
+      if (redStillNeeded > 0 && fieldRed > 0) {
+        const z = zoneById('pickup_pantry');
+        return {
+          kind: 'pickup',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.pickupAltM,
+          payloadType: 'red_beanbag',
+          count: 1,
+          label: 'ambil red_beanbag di Pantry',
+        };
+      }
+    }
+
+    // 2. Jika membawa foam_ball atau cube_beanbag -> antar ke serving counter yang butuh
+    for (const type of ['foam_ball', 'cube_beanbag']) {
+      if (carriedCount(type) > 0) {
+        const order = mission.orders.find((o) => o.delivered[type] < o.needs[type]);
+        if (order) {
+          const z = zoneById(order.zone);
+          return {
+            kind: 'drop',
+            zoneId: z.id,
+            targetXY: [...z.center],
+            altM: this.params.dropAltM,
+            payloadType: type,
+            count: Math.min(carriedCount(type), order.needs[type] - order.delivered[type]),
+            label: `antar ${type} -> ${z.id}`,
+          };
+        }
+      }
+    }
+
+    // 3. Jika membawa green_beanbag -> antar ke drop_ice_cream_maker
+    if (carriedCount('green_beanbag') > 0) {
+      const z = zoneById('drop_ice_cream_maker');
+      return {
+        kind: 'drop',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.dropAltM,
+        payloadType: 'green_beanbag',
+        count: carriedCount('green_beanbag'),
+        label: 'antar green_beanbag -> Ice Cream Maker',
+      };
+    }
+
+    // 4. Jika ada foam_ball yang sudah terbuka dan kapasitas masih ada -> ambil di pickup_ice_cream_maker
+    const availFoam = mission.availableUnlockedToTake('foam_ball');
+    const needFoam = Math.max(0, totalNeeded('foam_ball') - carriedCount('foam_ball'));
+    if (availFoam > 0 && needFoam > 0 && freeSlots > 0) {
+      const z = zoneById('pickup_ice_cream_maker');
+      return {
+        kind: 'pickup',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.pickupAltM,
+        payloadType: 'foam_ball',
+        count: Math.min(availFoam, needFoam, freeSlots),
+        label: 'ambil foam_ball di Ice Cream Maker',
+      };
+    }
+
+    // 5. Jika membawa red_beanbag -> antar ke drop_oven
+    if (carriedCount('red_beanbag') > 0) {
+      const z = zoneById('drop_oven');
+      return {
+        kind: 'drop',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.dropAltM,
+        payloadType: 'red_beanbag',
+        count: carriedCount('red_beanbag'),
+        label: 'antar red_beanbag -> Oven',
+      };
+    }
+
+    // 6. Jika ada cube_beanbag yang sudah terbuka -> ambil di pickup_oven
+    const availCube = mission.availableUnlockedToTake('cube_beanbag');
+    const needCube = Math.max(0, totalNeeded('cube_beanbag') - carriedCount('cube_beanbag'));
+    if (availCube > 0 && needCube > 0 && freeSlots > 0) {
+      const z = zoneById('pickup_oven');
+      return {
+        kind: 'pickup',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.pickupAltM,
+        payloadType: 'cube_beanbag',
+        count: Math.min(availCube, needCube, freeSlots),
+        label: 'ambil cube_beanbag di Oven',
+      };
+    }
+
+    // 7. Jika ada payload yang masih melayang/belum berhenti -> tunggu sebentar di tempat
+    if (mission.dropped.some((p) => !p.resting)) {
+      return {
+        kind: 'wait_settle',
+        targetXY: [...droneXY],
+        altM: this.params.cruiseAltM,
+        label: 'menunggu payload berhenti',
+      };
+    }
+
+    // 8. Kembali ke pantry untuk mengambil beanbag berikutnya (jika trip < maxTrips)
+    if (mission.trips < mission.maxTrips && freeSlots > 0 && ((greenStillNeeded > 0 && fieldGreen > 0) || (redStillNeeded > 0 && fieldRed > 0))) {
+      const pickType = greenStillNeeded > 0 && fieldGreen > 0 ? 'green_beanbag' : 'red_beanbag';
+      const z = zoneById('pickup_pantry');
+      return {
+        kind: 'pickup',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.pickupAltM,
+        payloadType: pickType,
+        count: 1,
+        label: `ambil ${pickType} di Pantry`,
+      };
+    }
+
+    // Selesai / tidak ada tugas tersisa -> pulang
+    return {
+      kind: 'return_home',
+      targetXY: [...this.arena.launchpad_start.pos],
+      altM: 0.4,
+      label: 'pulang ke Launchpad',
+    };
+  }
+
+  /** Konversi throttle motor 0..1 ke raw PWM stick (1000..2000). */
+  throttle01ToRawUs(thr01) {
+    const motorUs = 1000 + 1000 * clamp(thr01, 0, 1);
+    const span = this.controlCfg.rc.max_throttle.value - this.idleUs;
+    const raw = this.minCheck + ((2000 - this.minCheck) * (motorUs - this.idleUs)) / span;
+    return clamp(raw, 1000, 2000);
+  }
+
+  /**
+   * Satu langkah kendali pilot virtual.
+   * Mengembalikan { rc: { roll, pitch, yaw, throttle, arm, kill, linkOk, mode }, actions: { pickup, drop, preferredPickupType, preferredDropType }, status }.
+   */
+  step(droneState, dt, mission = null, opts = {}) {
+    this.time += dt;
+
+    // 1. Rekam state aktual ke delay ring buffer (tunda reaksi manusia)
+    const [axTrue, ayTrue, azTrue] = nedToArena(droneState.slice(0, 3));
+    const vxTrue = droneState[4], vyTrue = droneState[3], vzTrue = -droneState[5];
+    const qTrue = [droneState[6], droneState[7], droneState[8], droneState[9]];
+    const psiTrue = yawFromQuat(qTrue);
+    const cosTilt = tiltCosFromQuat(qTrue);
+    const soc = droneState[17];
+
+    this.delayBuf.push({ t: this.time, p: [axTrue, ayTrue, azTrue], v: [vxTrue, vyTrue, vzTrue], psi: psiTrue });
+    while (this.delayBuf.length > 2 && this.time - this.delayBuf[1].t >= this.runDelayS) {
+      this.delayBuf.shift();
+    }
+    const delayed = this.delayBuf[0];
+
+    // 2. Perbarui noise persepsi & tremor (proses Ornstein-Uhlenbeck halus)
+    const gauss = () => {
+      // Box-Muller cepat (deterministik dari this.rng)
+      const u1 = Math.max(1e-7, this.rng());
+      const u2 = this.rng();
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    };
+    const ouStep = (arr, tau, sigma) => {
+      const a = Math.exp(-dt / tau);
+      const s = sigma * Math.sqrt(Math.max(0, 1 - a * a));
+      for (let i = 0; i < arr.length; i++) arr[i] = a * arr[i] + s * gauss();
+    };
+    ouStep(this.ouPos, 0.8, this.params.perceptionPosNoiseM);
+    ouStep(this.ouVel, 0.4, this.params.perceptionVelNoiseMps);
+    ouStep(this.ouTremor, 0.08, this.params.tremorUs);
+
+    // Fase 0: Arming di lantai (throttle rendah 1000 us dulu agar FlightController mau arm)
+    if (this.phase === 'arming') {
+      this.armStepCount++;
+      this.stick = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000 };
+      if (this.armStepCount >= Math.max(4, Math.round(0.05 / dt))) {
+        this.phase = 'takeoff';
+        this.statusText = 'lepas landas';
+      }
+      return {
+        rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle' },
+        actions: { pickup: false, drop: false },
+        status: this.statusText,
+      };
+    }
+
+    // Jika baterai kritis atau misi selesai -> mendarat & disarm di Launchpad
+    if (this.phase === 'done') {
+      return {
+        rc: { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, arm: false, kill: false, linkOk: true, mode: 'angle' },
+        actions: { pickup: false, drop: false },
+        status: 'misi selesai (disarmed)',
+      };
+    }
+
+    // 3. Pilih / jalankan tugas misi atau waypoint manual
+    let goalXY = opts.waypointXY ?? [axTrue, ayTrue];
+    let targetAlt = this.params.cruiseAltM;
+    let pickupCmd = false;
+    let dropCmd = false;
+    let prefPick = null;
+    let prefDrop = null;
+
+    if (this.phase === 'takeoff') {
+      goalXY = [axTrue, ayTrue];
+      targetAlt = this.params.cruiseAltM;
+      if (azTrue >= this.params.cruiseAltM * 0.78) {
+        this.phase = 'fly';
+        this.task = null;
+      }
+    } else if (mission) {
+      // Cek baterai rendah: pulang jika < 18%
+      if (soc < 0.18 && (!this.task || this.task.kind !== 'return_home')) {
+        this.task = {
+          kind: 'return_home',
+          targetXY: [...this.arena.launchpad_start.pos],
+          altM: 0.4,
+          label: 'baterai rendah -> pulang Launchpad',
+        };
+        this.path = this.planner.plan([axTrue, ayTrue], this.task.targetXY);
+        this.pathIdx = 0;
+        this.holdTimer = 0;
+      }
+
+      if (!this.task) {
+        this.task = this.chooseNextTask(mission, [axTrue, ayTrue]);
+        this.path = this.planner.plan([axTrue, ayTrue], this.task.targetXY);
+        this.pathIdx = 0;
+        this.holdTimer = 0;
+        this.statusText = this.task.label;
+      }
+
+      goalXY = this.task.targetXY;
+      const distGoal = Math.hypot(goalXY[0] - axTrue, goalXY[1] - ayTrue);
+      const horizSpd = Math.hypot(vxTrue, vyTrue);
+
+      // Ketinggian: jelajah aman 1,05 m saat jauh; turun halus hanya saat sudah sangat dekat target
+      targetAlt = distGoal < 0.9 ? this.task.altM : this.params.cruiseAltM;
+
+      if (this.task.kind === 'wait_settle') {
+        if (!mission.dropped.some((p) => !p.resting)) {
+          this.task = null;
+        }
+      } else if (this.task.kind === 'pickup') {
+        const beforeCount = mission.carried.length;
+        if (distGoal < 0.85 && azTrue <= this.task.altM + 0.45 && horizSpd < 0.7) {
+          pickupCmd = true;
+          prefPick = this.task.payloadType;
+          // Cek apakah sudah memenuhi target pickup atau kapasitas penuh atau stok habis
+          const avail = mission.findEligibleFieldPayload(this.task.zoneId, this.task.payloadType);
+          if (!avail || mission.carried.length >= mission.opts.capacity) {
+            this.task = null;
+          } else if (this.task._startCarried === undefined) {
+            this.task._startCarried = beforeCount;
+          } else if (beforeCount - this.task._startCarried >= this.task.count) {
+            this.task = null;
+          }
+        }
+      } else if (this.task.kind === 'drop') {
+        const tolXY = this.task.zoneId.startsWith('serving_') ? 0.18 : 0.35;
+        const hasType = mission.carried.some((p) => p.type === this.task.payloadType);
+        if (!hasType) {
+          this.task = null;
+        } else if (distGoal < tolXY && Math.abs(azTrue - this.task.altM) < 0.25 && horizSpd < 0.28) {
+          dropCmd = true;
+          prefDrop = this.task.payloadType;
+        }
+      } else if (this.task.kind === 'return_home') {
+        if (distGoal < 0.6 && horizSpd < 0.4) {
+          targetAlt = 0.0;
+          if (azTrue <= 0.06) {
+            this.phase = 'done';
+          }
+        }
+      }
+    } else if (opts.waypointXY) {
+      if (!this.path.length || Math.hypot(this.path[this.path.length - 1][0] - goalXY[0], this.path[this.path.length - 1][1] - goalXY[1]) > 0.25) {
+        this.path = this.planner.plan([axTrue, ayTrue], goalXY);
+        this.pathIdx = 0;
+      }
+      targetAlt = opts.altM ?? this.params.cruiseAltM;
+    }
+
+    // 4. Pure-pursuit di sepanjang jalur melengkung (bukan gerak garis lurus kaku)
+    const distToGoal = Math.hypot(goalXY[0] - delayed.p[0], goalXY[1] - delayed.p[1]);
+    // Skala noise persepsi mengecil saat hover presisi dekat target (mata fokus ke zona)
+    const focusScale = clamp(distToGoal / 1.5, 0.25, 1.0);
+    const px = delayed.p[0] + this.ouPos[0] * focusScale;
+    const py = delayed.p[1] + this.ouPos[1] * focusScale;
+    const pz = delayed.p[2] + this.ouPos[2] * 0.4 * focusScale;
+    const vx = delayed.v[0] + this.ouVel[0] * focusScale;
+    const vy = delayed.v[1] + this.ouVel[1] * focusScale;
+    const vz = delayed.v[2] + this.ouVel[2] * 0.5 * focusScale;
+    const psi = delayed.psi;
+
+    let targetPt = goalXY;
+    let desiredSpd = 0;
+    let lookYaw = psi;
+
+    if (this.path.length >= 2 && distToGoal > 0.45) {
+      // Maju indeks terdekat
+      while (this.pathIdx < this.path.length - 1) {
+        const dCur = Math.hypot(this.path[this.pathIdx][0] - px, this.path[this.pathIdx][1] - py);
+        const dNxt = Math.hypot(this.path[this.pathIdx + 1][0] - px, this.path[this.pathIdx + 1][1] - py);
+        if (dNxt <= dCur) this.pathIdx++;
+        else break;
+      }
+      // Titik look-ahead ~1.1 m di depan pada jalur
+      const lookAhead = clamp(0.8 + 0.35 * Math.hypot(vx, vy), 0.7, 1.5);
+      let li = this.pathIdx;
+      while (li < this.path.length - 1 && Math.hypot(this.path[li][0] - px, this.path[li][1] - py) < lookAhead) {
+        li++;
+      }
+      targetPt = this.path[li];
+
+      // Hitung kelengkungan di depan untuk perlambatan di tikungan (sifat manusia)
+      const i0 = Math.max(0, li - 2);
+      const i1 = li;
+      const i2 = Math.min(this.path.length - 1, li + 3);
+      let turnAngle = 0;
+      if (i2 > i1 && i1 > i0) {
+        const a1 = Math.atan2(this.path[i1][0] - this.path[i0][0], this.path[i1][1] - this.path[i0][1]);
+        const a2 = Math.atan2(this.path[i2][0] - this.path[i1][0], this.path[i2][1] - this.path[i1][1]);
+        turnAngle = Math.abs(wrapPi(a2 - a1));
+      }
+      const turnFactor = clamp(1 - turnAngle / (Math.PI * 0.55), 0.35, 1.0);
+      const dWall = this.planner.wallDistance(px, py);
+      const wallFactor = clamp((dWall - 0.5) / 1.0, 0.45, 1.0);
+      const maxCruise = this.params.cruiseSpeedMps * this.runSpeedScale;
+      const curveSpd = this.params.cornerSpeedMps + (maxCruise - this.params.cornerSpeedMps) * turnFactor * wallFactor;
+      const brakeSpd = Math.sqrt(2 * 1.4 * Math.max(0, distToGoal - 0.1));
+      desiredSpd = Math.min(curveSpd, brakeSpd);
+
+      // FPV look-ahead yaw: hidung mengarah ke depan lintasan
+      const yawIdx = Math.min(this.path.length - 1, li + 2);
+      const dxY = this.path[yawIdx][0] - px;
+      const dyY = this.path[yawIdx][1] - py;
+      if (Math.hypot(dxY, dyY) > 0.35) {
+        lookYaw = Math.atan2(dxY, dyY); // NED yaw: 0 = +y (Utara), +pi/2 = +x (Timur)
+      }
+    } else {
+      // Hover & penempatan halus di target
+      targetPt = goalXY;
+      desiredSpd = Math.min(1.2, distToGoal * 1.3);
+    }
+
+    // 5. Kendali luar kaskade posisi -> kecepatan -> percepatan dunia (Arena x=E, y=N)
+    // Ditala agar tetap stabil dengan tunda reaksi manusia (~120 ms) + lag Angle mode INAV
+    const ex = targetPt[0] - px;
+    const ey = targetPt[1] - py;
+    const ed = Math.hypot(ex, ey);
+    const vHover = Math.min(desiredSpd, ed * 0.95);
+    const vDesX = ed > 0.02 ? (ex / ed) * (distToGoal > 0.6 ? desiredSpd : vHover) : 0;
+    const vDesY = ed > 0.02 ? (ey / ed) * (distToGoal > 0.6 ? desiredSpd : vHover) : 0;
+
+    const kv = 1.35;
+    let aE = kv * (vDesX - vx);
+    let aN = kv * (vDesY - vy);
+    const aMax = 9.80665 * Math.tan((this.params.maxTiltCmdDeg * Math.PI) / 180);
+    const aHoriz = Math.hypot(aE, aN);
+    if (aHoriz > aMax) {
+      aE = (aE / aHoriz) * aMax;
+      aN = (aN / aHoriz) * aMax;
+    }
+
+    // Proyeksikan percepatan horizontal ke frame heading drone (psi)
+    const cP = Math.cos(psi), sP = Math.sin(psi);
+    const aFwd = aN * cP + aE * sP;
+    const aRight = -aN * sP + aE * cP;
+
+    const pitchDeg = clamp((Math.atan2(aFwd, 9.80665) * 180) / Math.PI, -this.params.maxTiltCmdDeg, this.params.maxTiltCmdDeg);
+    const rollDeg = clamp((Math.atan2(aRight, 9.80665) * 180) / Math.PI, -this.params.maxTiltCmdDeg, this.params.maxTiltCmdDeg);
+
+    // Yaw rate target -> stick yaw (belok halus agar seperti pilot FPV)
+    const yawErr = wrapPi(lookYaw - psi);
+    const yawRateCmdDps = clamp(((yawErr * 180) / Math.PI) * 1.8, -140, 140);
+
+    // 6. Kendali ketinggian + adaptasi hoverTrim (menyesuaikan berat payload & sag baterai)
+    const ez = targetAlt - pz;
+    const vzDes = clamp(ez * 1.2, -1.4, 1.4);
+    const azCmd = clamp(1.9 * (vzDes - vz), -4.0, 5.5);
+    // Integrasi lambat hoverTrim saat target di udara (termasuk saat angkat beban dari lantai)
+    if (targetAlt > 0.1) {
+      this.hoverTrim = clamp(this.hoverTrim + ez * 0.04 * dt, -0.08, 0.3);
+    }
+    const hoverEst = this.nominalHoverThr + this.hoverTrim;
+    const thrustRatio = Math.max(0.08, (9.80665 + azCmd) / (9.80665 * cosTilt));
+    const thr01 = clamp(hoverEst * Math.sqrt(thrustRatio), 0.12, 0.88);
+
+    // 7. Konversi ke raw stick PWM (memperhitungkan kurva expo INAV)
+    const rcRollTarget = (rollDeg / this.maxAngleDeg) * 500;
+    const rcPitchTarget = (pitchDeg / this.maxAngleDeg) * 500;
+    const rcYawTarget = (yawRateCmdDps / this.maxYawRateDps) * 500; // +rawYaw -> putar kanan
+
+    const rawCmd = {
+      roll: clamp(1500 + invRcLookup(rcRollTarget, this.expoRP) + this.ouTremor[0], 1000, 2000),
+      pitch: clamp(1500 + invRcLookup(rcPitchTarget, this.expoRP) + this.ouTremor[1], 1000, 2000),
+      yaw: clamp(1500 + invRcLookup(rcYawTarget, this.expoY) + this.ouTremor[2], 1000, 2000),
+      throttle: clamp(this.throttle01ToRawUs(thr01) + this.ouTremor[3] * 0.5, 1000, 2000),
+    };
+
+    // 8. Penghalusan & batas laju gerak jempol manusia
+    const rcTau = 1 / (2 * Math.PI * this.params.stickLpfHz);
+    const alpha = dt / (rcTau + dt);
+    const maxStep = this.params.stickSlewUsPerS * dt;
+    for (const k of ['roll', 'pitch', 'yaw', 'throttle']) {
+      const filt = this.stick[k] + alpha * (rawCmd[k] - this.stick[k]);
+      this.stick[k] += clamp(filt - this.stick[k], -maxStep, maxStep);
+    }
+
+    return {
+      rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle' },
+      actions: {
+        pickup: pickupCmd,
+        drop: dropCmd,
+        preferredPickupType: prefPick,
+        preferredDropType: prefDrop,
+      },
+      status: this.statusText,
+      path: this.path,
+    };
+  }
+}
