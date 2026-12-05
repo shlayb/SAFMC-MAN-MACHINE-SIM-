@@ -1,6 +1,6 @@
 # PRD - SAFMC 2027 Man-Machine FPV Simulator
-Versi 1.0 (draf lengkap, menunggu persetujuan) - 2026-12-05
-Label: **[INAV]** dari source master c032abc, **[Aturan]** dari booklet v1.0, **[Keputusan]** disetujui pemilik, **[Usulan]** belum disetujui, **TBD** belum ada data.
+Versi 1.1 (revisi setelah evaluasi, menunggu persetujuan) - 2026-12-05
+Label: **[INAV]** dari source commit c032abc83678f24b2ba27cf9299739389cd77d15, **[Aturan]** dari booklet v1.0, **[Keputusan]** disetujui pemilik, **[Usulan]** belum disetujui, **TBD** belum ada data.
 
 ## 1. Latar belakang
 Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori Man-Machine sebelum dan selama membangun perangkat keras.
@@ -20,6 +20,11 @@ Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori
 - Pilot: terbang penuh 15 menit, hanya dari kamera FPV.
 - Perancang: mengganti baterai/prop, melihat perbandingan.
 - Strategist: mencoba urutan misi dan membandingkan skor.
+
+### Status klaim dan sumber aturan
+- Aturan mengacu booklet v1.0 (21 Sep 2026); diperiksa ulang 2026-12-05 pada URL resmi https://www.safmc.com.sg/wp-content/uploads/2022/12/SAFMC_2027_CAT_MAN_MACHINE_CHALLENGE_BOOKLET.pdf . Versi v2.0 yang disebut evaluator **belum ditemukan**.
+- Kendali disebut **INAV control-law approximation** sampai uji kesetaraan (bagian 10) lolos; estimator belum ditiru.
+- Versi booklet dan commit INAV disimpan di konfigurasi simulator. Tiap aturan misi menyimpan nomor bagian booklet.
 
 ## 4. Konfigurasi drone
 | Item | Nilai | Status |
@@ -42,7 +47,7 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 | F-01 | Rigid body 6-DOF, gravitasi, drag | P0 |
 | F-02 | Thrust dan torsi per motor dari tabel/kurva, dengan delay respons | P0 |
 | F-03 | Baterai: SoC, voltage sag, batas arus | P0 |
-| F-04 | Massa total berubah saat payload diambil/dilepas | P0 |
+| F-04 | Massa, CG, dan tensor inersia (sumbu sejajar) diperbarui saat payload/carrier diambil atau dilepas | P0 |
 | F-05 | Ground effect dan propwash sederhana | P2 |
 
 ### 5.2 Kontrol
@@ -53,7 +58,7 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 | C-03 | Arm/disarm dan kill switch yang langsung mematikan motor | P0 |
 | C-04 | Keyboard sebagai cadangan | P1 |
 | C-05 | Altitude hold gaya INAV (NAV ALTHOLD) [Usulan] | P2 |
-| C-06 | Simulasi link loss: motor berhenti | P1 |
+| C-06 | Link loss (trigger terpisah dari kill switch): perintah motor langsung 0, tanpa hover/descent/RTH [Aturan 5.3] | P0 |
 
 ### 5.3 Tampilan
 | ID | Kebutuhan | Prioritas |
@@ -85,16 +90,18 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 - M-05 (P0): maksimal 6 trip; trip dihitung tiap melewati red line keluar pantry.
 - M-06 (P0): timer misi 15 menit.
 - M-07 (P0): kombinasi pesanan serving counter bisa diatur/diacak.
-- M-08 (P1): model jatuh payload (balistik dan pantulan sederhana).
+- M-08 (P0): lintasan payload: gravitasi, kecepatan awal (termasuk dari rotasi drone), drag, tumbukan lantai/dinding, pantulan, kondisi berhenti. Skor memakai posisi akhir [Aturan 3.3.5.3].
+- M-09 (P0): mode pelepasan `one_per_action` bisa dipilih; default mati karena v1.0 tidak mensyaratkannya.
 
 ### 5.6 Skoring dan pelanggaran
 - S-01: poin sesuai tabel; pesanan counter lengkap bonus 2; salah antar diabaikan.
 - S-02: lantai hanya boleh disentuh di Launchpad dan zona pickup.
 - S-03: terbang di atas dinding dicatat; diskualifikasi setelah 3 pelanggaran.
 - S-04: crash di luar pantry mengakhiri drone itu; di pantry bisa reset, timer jalan.
-- S-05: ganti baterai hanya saat mendarat di Launchpad.
+- S-05: ganti baterai hanya saat drone mendarat di Launchpad dan tidak ada drone lain di udara [Aturan 3.3.6.4].
 - S-06: payload tidak boleh diseret di luar pantry dan zona pickup.
-- S-07: maksimal 3 drone identik, hanya 1 terbang.
+- S-07: maksimal 3 drone identik, hanya 1 terbang [3.3.3.1].
+- S-08: alur drone cadangan: semua mulai di Launchpad, pilih drone berikutnya setelah drone aktif disarm/hilang; drone crash di luar pantry tidak bisa diambil sampai attempt berakhir [3.3.6.6].
 
 ### 5.7 Konfigurasi dan analisis
 - K-01 (P0): data komponen dalam JSON; ganti baterai/prop tanpa ubah kode.
@@ -113,6 +120,12 @@ State: p, v, q (body ke world), w_body, Omega_i (4 motor), SoC.
     m v' = R(q) [0,0,-sum T_i] + F_drag + m [0,0,g]
     q' = 1/2 q * [0, w]
     J w' = tau - w x (J w)
+
+### 6.2b Massa dinamis
+    m = m_drone + sum m_i          i = carrier dan payload terpasang
+    c = (m_drone c_drone + sum m_i r_i) / m
+    J = sum [ J_i + m_i (|d_i|^2 E - d_i d_i^T) ]      d_i = r_i - c  (termasuk badan drone)
+Lengan momen motor dan titik gaya dihitung terhadap c. Posisi carrier/attachment diatur di drone.json (TBD). Payload dianggap kaku terpasang; ayunan tidak dimodelkan.
 
 ### 6.3 Motor dan propeller
     T_i = kT W_i^2 * f(J_adv)        Q_i = kQ W_i^2
@@ -147,6 +160,9 @@ Batas arus ESC 55 A diterapkan sesuai rating papan (per motor, verifikasi datash
 
 ### 6.7 Kontak dan tabrakan
 Drone didekati beberapa titik/bola; kontak lantai pegas-redaman. Benturan di atas ambang kecepatan = crash.
+
+### 6.7b Payload lepas
+Awal: v_p = v + R (w x (r_p - c)). v_p' = g - (rho CdA / 2m_p) |v_p| v_p. Tumbukan dengan restitusi dan gesekan per jenis payload (TBD, ukur dengan uji jatuh). Berhenti bila kecepatan di bawah ambang selama waktu tertentu; posisi akhir dikirim ke skoring. Kriteria "masuk bersih" ke zona dikonfirmasi saat Q&A.
 
 ### 6.8 Integrasi
 RK4 langkah tetap. Fisika 2000 Hz, kontrol 2000 Hz (looptime 500 us [INAV]), render mengikuti layar dengan interpolasi.
@@ -190,7 +206,8 @@ Cascade posisi Z -> kecepatan Z -> throttle, hover_thr awal 1300, climb rate man
 ### 7.6 Arm, kill, failsafe
 - Arm ditolak bila throttle tidak rendah.
 - Kill switch: motor berhenti seketika. [Aturan]
-- Link loss: perilaku DROP. [Aturan] Default INAV adalah LAND, drone asli harus disetel DROP.
+- Link loss: perilaku DROP. [Aturan]
+- Hanya perintah motor yang langsung 0; RPM rotor meluruh sesuai model motor. Default INAV adalah LAND, drone asli harus disetel DROP.
 
 ### 7.7 Sensor
 v1 gyro/attitude ideal ditambah delay dan noise yang bisa diatur (default 0). Estimator INAV tidak ditiru di v1.
@@ -225,13 +242,29 @@ Rumus bantu: hover bila sum T = m g, sehingga W_hover = sqrt(m g / (4 kT)).
 | T-04 | Step rate 200 deg/s | stabil, tidak berosilasi |
 | T-05 | Angle 45 deg | sudut tercapai tanpa melampaui batas jauh |
 | T-06 | Baterai | mAh terpakai = integral arus |
-| T-07 | Kill dan link loss | motor 0 pada langkah berikutnya |
+| T-07a | Kill switch saat terbang | perintah motor 0 pada langkah berikutnya, tanpa koreksi stabilisasi, RPM meluruh |
+| T-07b | Link loss saat terbang | sama, trigger terpisah |
 | T-08 | Aturan misi | skor, unlock, trip sesuai booklet |
+
+### 10.1 Uji kesetaraan INAV
+Referensi: keluaran kode INAV pada commit `c032abc83678f24b2ba27cf9299739389cd77d15` (harness yang mengompilasi fungsi terkait atau INAV SITL; kelayakan TBD). Parameter, input, dan kondisi awal sama.
+| ID | Dibandingkan | Toleransi [Usulan] |
+|---|---|---|
+| E-01 | stick -> rate target | <= 1 deg/s |
+| E-02 | P, I, D, CD, output PID untuk deret gyro yang sama | <= 2% rentang |
+| E-03 | output mixer tiap motor, termasuk saturasi | <= 1% |
+| E-04 | rate target mode Angle | <= 2% |
+| E-05 | respons loop tertutup dan pemulihan gangguan (butuh SITL) | RMS rate <= 10% |
+Jalur sensor: gyro dengan filter dan delay yang sama; attitude dari estimator tiruan atau diberi label ideal.
+
+### 10.2 Prosedur validasi terhadap drone nyata
+Target 15% berlaku hanya dengan massa, baterai, SoC awal, dan manuver yang sama; ukur hover throttle, arus, waktu terbang, step response dari Blackbox. Data kalibrasi dan data validasi dipisah.
 
 ## 11. Milestone
 | M | Isi | Selesai bila |
 |---|---|---|
 | M1 | Data JSON dan arena asumsi | tiap nilai berlabel sumber |
+| M1.5 | Kalibrasi: thrust stand (RPM, thrust, torsi, arus vs throttle dan tegangan; respons RPM), discharge baterai (OCV-SoC, R_int), massa/CG/inersia, uji jatuh payload | data tercatat dengan kondisi uji |
 | M2 | Fisika | T-01, T-02, T-06 |
 | M3 | Kendali INAV Acro/Angle | T-03, T-04, T-05, T-07 |
 | M4 | Arena 3D, FPV, TX16S | bisa diterbangkan |
@@ -239,6 +272,8 @@ Rumus bantu: hover bila sum T = m g, sehingga W_hover = sqrt(m g / (4 kT)).
 | M6 | Horizon, Althold, impor diff, perbandingan | fitur P1/P2 |
 
 MVP = semua P0.
+M2 boleh dibangun dengan nilai estimasi, tetapi hasil perbandingan baterai/prop ditandai "belum terkalibrasi" sampai M1.5 selesai.
+M3 selesai juga mensyaratkan E-01 sampai E-04; M5 mencakup M-08.
 
 ## 12. Lisensi dan referensi
 - INAV GPL-3.0. Rencana meniru algoritmanya; keputusan lisensi repo TBD (disarankan GPL-3.0).
@@ -262,6 +297,7 @@ MVP = semua P0.
 | Booklet diperbarui | catat versi, periksa rilis baru |
 
 ## 15. Pertanyaan terbuka
+0. Apakah ada booklet v2.0? Minta file/tautannya.
 1. Arti "6 payload".
 2. Nilai t_pickup dan t_drop.
 3. Tipe prop yang dibandingkan.
