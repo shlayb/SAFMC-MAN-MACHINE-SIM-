@@ -3,6 +3,7 @@
 - Struktur repo, ringkasan arena/aturan, daftar spek dibuat dari booklet v1.0.
 
 ## Langkah berikutnya
+- Review docs/physics-references.md; fisika belum dikoding.
 0. Review docs/PRD.md (v0.1).
 1. Susun koordinat arena (asumsi) di docs/arena.md.
 2. Kumpulkan data TBD di docs/specs.md (berat, thrust test, pitch, baterai).
