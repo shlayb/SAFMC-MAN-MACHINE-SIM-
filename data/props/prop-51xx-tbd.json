@@ -1,0 +1,12 @@
+{
+  "id": "prop-51xx-tbd",
+  "name": "Propeller 5 inch, seri 51xx (tipe persis TBD)",
+  "status": "Placeholder. Salin file ini per tipe prop yang dibandingkan setelah tipenya ditentukan [PRD 15.3].",
+  "diameter_in": { "value": 5, "source": "keputusan", "ref": "frame dan prop 5 inch" },
+  "pitch_in": { "value": null, "source": "TBD", "note": "Kisaran seri 51xx; tipe persis belum ditentukan." },
+  "blades": { "value": null, "source": "TBD" },
+  "mass_kg": { "value": null, "source": "TBD" },
+  "kT": { "value": null, "source": "TBD", "note": "T = kT W^2 [PRD 6.3]; dari thrust test." },
+  "kQ": { "value": null, "source": "TBD", "note": "Q = kQ W^2." },
+  "advance_ratio_curve": { "value": null, "source": "TBD", "note": "f(J_adv); sementara f = 1 [PRD 6.3]." }
+}

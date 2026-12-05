@@ -1,0 +1,13 @@
+{
+  "id": "f60-pro-1950kv",
+  "name": "F60 Pro 1950KV",
+  "status": "Hanya KV yang dipilih pemilik; sisanya TBD sampai ada datasheet atau thrust test (M1.5).",
+  "kv_rpm_per_v": { "value": 1950, "source": "keputusan", "ref": "spek pemilik; verifikasi datasheet" },
+  "count": { "value": 4, "source": "keputusan" },
+  "mass_kg": { "value": null, "source": "TBD" },
+  "winding_resistance_ohm": { "value": null, "source": "TBD" },
+  "rotor_inertia_kgm2": { "value": null, "source": "TBD" },
+  "tau_m_s": { "value": null, "source": "TBD", "note": "Konstanta waktu respons RPM; ukur di thrust stand (M1.5)." },
+  "eta_load": { "value": null, "source": "TBD", "note": "W_max ~ KV * V * eta_beban [PRD 6.3]." },
+  "thrust_table": { "value": null, "source": "TBD", "note": "RPM, thrust, torsi, arus vs throttle dan tegangan, per prop [PRD M1.5]." }
+}

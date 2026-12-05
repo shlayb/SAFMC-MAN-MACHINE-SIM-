@@ -1,0 +1,13 @@
+{
+  "id": "eve-50pl-6s",
+  "name": "EVE 50PL 6S (rakitan)",
+  "status": "Pack rakitan. Susunan sel diasumsikan 6S1P, belum dikonfirmasi [PRD 15.5]. Kapasitas dan parameter lain TBD sampai ada datasheet sel/uji discharge.",
+  "cells_series": { "value": 6, "source": "keputusan" },
+  "cells_parallel": { "value": 1, "source": "estimasi", "ref": "PRD 15.5: diasumsikan 6S1P, belum dikonfirmasi" },
+  "capacity_mah": { "value": null, "source": "TBD", "note": "Ambil dari datasheet sel EVE 50PL atau uji discharge." },
+  "mass_kg": { "value": null, "source": "TBD", "note": "Termasuk wiring, konektor, dan pembungkus." },
+  "r_int_ohm": { "value": null, "source": "TBD", "note": "Ukur saat discharge test (M1.5), termasuk resistansi sambungan pack." },
+  "max_continuous_a": { "value": null, "source": "TBD" },
+  "ocv_soc_curve": { "value": null, "source": "TBD", "note": "Kurva OCV per sel vs SoC dari datasheet atau uji (M1.5)." },
+  "min_cell_v": { "value": null, "source": "TBD" }
+}

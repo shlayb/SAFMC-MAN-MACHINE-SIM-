@@ -1,7 +1,8 @@
 # Roadmap
 - [x] 0. Struktur repo dan ringkasan booklet
 - [x] PRD v1.1 (menunggu review); urutan tahap rinci ada di PRD bagian 11
-- [ ] 1. Lengkapi spek dan koordinat arena
+- [x] 1. M1: data JSON dan koordinat arena asumsi (nilai komponen masih TBD)
+- [ ] 1.5 Kalibrasi: thrust test, discharge baterai, massa/CG/inersia, uji jatuh payload
 - [ ] 2. Fisika drone (6-DOF, motor, prop, baterai)
 - [ ] 3. Arena 3D 20x20 m
 - [ ] 4. Kontrol, mode terbang, kamera FPV

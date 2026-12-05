@@ -1,0 +1,13 @@
+{
+  "id": "cnhl-6s-1500",
+  "name": "CNHL 6S 1500 mAh",
+  "status": "Hanya konfigurasi sel dan kapasitas dari spek pemilik; sisanya TBD sampai ada datasheet/uji discharge (M1.5).",
+  "cells_series": { "value": 6, "source": "keputusan" },
+  "capacity_mah": { "value": 1500, "source": "keputusan", "ref": "nama produk; verifikasi label baterai" },
+  "mass_kg": { "value": null, "source": "TBD" },
+  "r_int_ohm": { "value": null, "source": "TBD", "note": "Ukur saat discharge test (M1.5)." },
+  "c_rating": { "value": null, "source": "TBD" },
+  "max_continuous_a": { "value": null, "source": "TBD" },
+  "ocv_soc_curve": { "value": null, "source": "TBD", "note": "Kurva OCV per sel vs SoC dari discharge test (M1.5)." },
+  "min_cell_v": { "value": null, "source": "TBD" }
+}

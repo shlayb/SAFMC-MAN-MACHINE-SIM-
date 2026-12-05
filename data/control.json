@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "firmware": "INAV",
+    "inav_commit": "c032abc83678f24b2ba27cf9299739389cd77d15",
+    "inav_version_on_drone": { "value": null, "source": "TBD", "note": "Versi INAV drone pemilik dan diff all belum ada [PRD 15.6]." },
+    "status": "Nilai default INAV master commit di atas (docs/control-inav.md, PRD bagian 7). Bukan hasil tuning drone asli."
+  },
+  "looptime_us": { "value": 500, "source": "inav", "ref": "PRD 6.8, docs/control-inav.md" },
+
+  "rc": {
+    "rc_expo": { "value": 70, "source": "inav", "ref": "docs/control-inav.md" },
+    "rc_yaw_expo": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
+    "rate_roll_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
+    "rate_pitch_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
+    "rate_yaw_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
+    "throttle_idle_percent": { "value": 8, "source": "inav", "ref": "PRD 7.2" },
+    "throttle_mid_expo": { "value": null, "source": "TBD", "note": "Kurva rcMid/expo throttle belum dibaca dari source." }
+  },
+
+  "pid": {
+    "roll": { "P": 40, "I": 30, "D": 23, "CD": 60 },
+    "pitch": { "P": 40, "I": 30, "D": 23, "CD": 60 },
+    "yaw": { "P": 85, "I": 45, "D": 0, "CD": 60 },
+    "source": "inav",
+    "ref": "docs/control-inav.md tabel default",
+    "pid_sum_limit": { "value": null, "source": "TBD", "note": "Baca dari source atau diff drone [PRD 7.3]." },
+    "d_boost": { "value": 1, "source": "estimasi", "ref": "PRD 7.3: v1 = 1" },
+    "antigravity": { "value": 1, "source": "inav", "ref": "PRD 7.3: default 1 (nonaktif)" },
+    "tpa": { "value": 0, "source": "inav", "ref": "PRD 7.3: default 0" }
+  },
+
+  "filters_hz": {
+    "gyro_lpf": { "value": 60, "source": "inav", "ref": "PRD 7.3" },
+    "dterm_lpf": { "value": 110, "source": "inav", "ref": "PRD 7.3" },
+    "cd_lpf": { "value": 30, "source": "inav", "ref": "PRD 7.3" },
+    "iterm_relax_rp": { "value": 15, "source": "inav", "ref": "PRD 7.3" }
+  },
+
+  "angle_horizon": {
+    "max_angle_deg": { "value": 45, "source": "inav", "ref": "docs/control-inav.md: 450 = 45 derajat" },
+    "mc_p_level": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
+    "mc_i_level_hz": { "value": 15, "source": "inav", "ref": "docs/control-inav.md" }
+  },
+
+  "althold": {
+    "nav_mc_hover_thr": { "value": 1300, "source": "inav", "ref": "docs/control-inav.md" },
+    "pos_z_p": { "value": 50, "source": "inav", "ref": "docs/control-inav.md" },
+    "vel_z_pid": { "value": [100, 50, 10], "source": "inav", "ref": "docs/control-inav.md (P/I/D)" },
+    "climb_rate_cms": { "value": 200, "source": "estimasi", "ref": "PRD 7.5 [Usulan]" },
+    "note": "Fitur P2, belum dikerjakan sebelum M6."
+  },
+
+  "failsafe": {
+    "procedure": { "value": "DROP", "source": "aturan", "ref": "booklet 5.3.2e: link loss, semua motor berhenti segera, tanpa hover/descent/RTH; default INAV adalah LAND, drone asli harus disetel DROP" },
+    "kill_switch": { "value": true, "source": "aturan", "ref": "booklet 3.3.6.14 dan 5.3.2g" }
+  },
+
+  "sensor": {
+    "gyro_delay_s": { "value": 0, "source": "estimasi", "ref": "PRD 7.7: default 0, bisa diatur" },
+    "gyro_noise_dps": { "value": 0, "source": "estimasi", "ref": "PRD 7.7: default 0, bisa diatur" },
+    "baro_noise_m": { "value": null, "source": "TBD", "note": "Untuk Althold P2 [PRD 7.5]." }
+  },
+
+  "mixer": {
+    "layout": "quad_x",
+    "order": ["M1 belakang-kanan", "M2 depan-kanan", "M3 belakang-kiri", "M4 depan-kiri"],
+    "source": "estimasi",
+    "ref": "PRD 6.4 [Usulan], verifikasi dengan konfigurasi drone"
+  }
+}

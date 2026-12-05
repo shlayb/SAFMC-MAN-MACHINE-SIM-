@@ -3,7 +3,9 @@ Sumber utama tetap booklet resmi.
 
 ## Arena
 - 20 x 20 m; jarak wall-wall dan wall-net minimal 3 m.
-- Layout tidak berskala dan bisa berubah: koordinat harus bisa dikonfigurasi. Koordinat: TBD.
+- Layout tidak berskala dan bisa berubah: koordinat harus bisa dikonfigurasi. Koordinat awal berupa estimasi dari gambar hal. 10 di `data/arena.json`.
+- Ukuran dari legenda gambar: Launchpad 5x5 m, pickup zone 2x2 m, drop zone 1,4x1,4 m (ice cream maker, oven), drop zone serving counter 0,7x0,7 m.
+- Susunan payload (booklet 3.3.4.6): pantry 12 titik di lingkaran 1,5 m selang-seling hijau/merah; ice cream maker 6 titik di lingkaran 1,5 m; oven kisi 3x2 (jarak 0,75 m x 1,5 m).
 - Area: Launchpad, pantry, ice cream maker, oven, serving counter (6), pilot booth.
 - Pilot tanpa line of sight; terbang lewat kamera.
 

@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "booklet": "SAFMC 2027 Man-Machine v1.0 (21 Sep 2026)",
+    "status": "Aturan dari booklet v1.0. Versi v2.0 yang disebut evaluator belum ditemukan [PRD 3]. Yang belum ada tertulis TBD; estimasi diberi label."
+  },
+
+  "timing": {
+    "mission_s": { "value": 900, "source": "aturan", "ref": "booklet 3.3.2: 15 menit" },
+    "setup_s": { "value": 900, "source": "aturan", "ref": "booklet 3.3.2: 15 menit; waktu misi tetap mulai walau setup lewat" },
+    "t_pickup_s": { "value": 5, "source": "estimasi", "ref": "PRD M-01 [Usulan], belum disetujui" },
+    "t_drop_s": { "value": 2, "source": "estimasi", "ref": "PRD M-01 [Usulan], belum disetujui" }
+  },
+
+  "capacity": {
+    "payloads_per_trip": { "value": null, "source": "TBD", "note": "Arti '6 payload' dari pemilik belum dikonfirmasi: kemungkinan 6 payload per angkut [PRD 15.1]. Bisa diatur (M-02)." }
+  },
+
+  "trips": {
+    "max_trips": { "value": 6, "source": "aturan", "ref": "booklet 3.3.1: trip dihitung tiap drone melintasi red line keluar pantry" }
+  },
+
+  "drones": {
+    "max_identical": { "value": 3, "source": "aturan", "ref": "booklet 3.3.3.1; hanya 1 drone di udara" },
+    "max_airborne": { "value": 1, "source": "aturan", "ref": "booklet 3.3.3.1" }
+  },
+
+  "violations": {
+    "wall_overfly_dq_after": { "value": 3, "source": "aturan", "ref": "booklet 3.3.3.5" },
+    "floor_contact_allowed_in": {
+      "value": ["launchpad", "pickup_pantry", "pickup_ice_cream_maker", "pickup_oven"],
+      "source": "aturan",
+      "ref": "booklet 3.3.3.4"
+    }
+  },
+
+  "release": {
+    "one_per_action": { "value": false, "source": "keputusan", "ref": "PRD M-09: default mati karena booklet v1.0 tidak mensyaratkannya" },
+    "valid_only_airborne": { "value": true, "source": "aturan", "ref": "booklet 3.3.5.1-2" },
+    "scoring_uses_final_rest_position": { "value": true, "source": "aturan", "ref": "booklet 3.3.5.3" },
+    "rest_speed_threshold_mps": { "value": null, "source": "TBD", "note": "Kriteria 'berhenti' dan 'masuk bersih' ke zona dikonfirmasi saat Q&A [PRD 6.7b]." },
+    "rest_time_s": { "value": null, "source": "TBD" }
+  },
+
+  "scoring": {
+    "beanbag_point": { "value": 1, "source": "aturan", "ref": "booklet 3.4" },
+    "foam_or_cube_point": { "value": 2, "source": "aturan", "ref": "booklet 3.4" },
+    "order_bonus_point": { "value": 2, "source": "aturan", "ref": "booklet 3.4: per pesanan serving counter lengkap" },
+    "wrong_delivery": { "value": "diabaikan, tanpa pengurangan", "source": "aturan", "ref": "booklet 3.4" }
+  },
+
+  "orders": {
+    "serving_counter_combination": { "value": null, "source": "TBD", "note": "Kombinasi diumumkan tiap ronde [booklet 3.3.1]. Format isi tiap counter (bola, kubus, atau keduanya) belum jelas dari booklet; bisa diatur/diacak (M-07)." }
+  },
+
+  "unlock_rules": {
+    "green_beanbag_delivered_unlocks": { "value": "1 foam_ball", "source": "aturan", "ref": "booklet 3.3.1" },
+    "red_beanbag_delivered_unlocks": { "value": "1 cube_beanbag", "source": "aturan", "ref": "booklet 3.3.1" },
+    "excess_must_be_dropped_before_leaving_region": { "value": true, "source": "aturan", "ref": "booklet 3.3.1" }
+  },
+
+  "payloads": [
+    {
+      "id": "green_beanbag", "count": { "value": 6, "source": "aturan", "ref": "booklet 3.2: 6 payload tiap bentuk" },
+      "mass_kg": { "value": 0.085, "source": "aturan", "ref": "booklet 3.3.4.1a" },
+      "size_m": { "value": [0.12, 0.12, 0.12], "source": "aturan", "ref": "booklet 3.3.4.1a: sisi 12 cm" },
+      "pickup_zone": "pickup_pantry", "drop_zone": "drop_ice_cream_maker", "points": { "value": 1, "source": "aturan", "ref": "booklet 3.4: 1 poin per beanbag" },
+      "restitution": { "value": null, "source": "TBD", "note": "Ukur dengan uji jatuh (M1.5)." },
+      "friction": { "value": null, "source": "TBD" },
+      "cda_m2": { "value": null, "source": "TBD" }
+    },
+    {
+      "id": "red_beanbag", "count": { "value": 6, "source": "aturan", "ref": "booklet 3.2: 6 payload tiap bentuk" },
+      "mass_kg": { "value": 0.085, "source": "aturan", "ref": "booklet 3.3.4.1a" },
+      "size_m": { "value": [0.12, 0.12, 0.12], "source": "aturan", "ref": "booklet 3.3.4.1a: sisi 12 cm" },
+      "pickup_zone": "pickup_pantry", "drop_zone": "drop_oven", "points": { "value": 1, "source": "aturan", "ref": "booklet 3.4: 1 poin per beanbag" },
+      "restitution": { "value": null, "source": "TBD" },
+      "friction": { "value": null, "source": "TBD" },
+      "cda_m2": { "value": null, "source": "TBD" }
+    },
+    {
+      "id": "foam_ball", "count": { "value": 6, "source": "aturan", "ref": "booklet 3.2: 6 payload tiap bentuk" },
+      "mass_kg": { "value": 0.042, "source": "aturan", "ref": "booklet 3.3.4.1b" },
+      "diameter_m": { "value": 0.09, "source": "aturan", "ref": "booklet 3.3.4.1b" },
+      "pickup_zone": "pickup_ice_cream_maker", "drop_zone": "serving_1..serving_6", "points": { "value": 2, "source": "aturan", "ref": "booklet 3.4: 2 poin per bola foam atau kubus" },
+      "restitution": { "value": null, "source": "TBD" },
+      "friction": { "value": null, "source": "TBD" },
+      "cda_m2": { "value": null, "source": "TBD" }
+    },
+    {
+      "id": "cube_beanbag", "count": { "value": 6, "source": "aturan", "ref": "booklet 3.2: 6 payload tiap bentuk" },
+      "mass_kg": { "value": 0.030, "source": "aturan", "ref": "booklet 3.3.4.1c" },
+      "size_m": { "value": [0.06, 0.06, 0.06], "source": "aturan", "ref": "booklet 3.3.4.1c: sisi 6 cm" },
+      "pickup_zone": "pickup_oven", "drop_zone": "serving_1..serving_6", "points": { "value": 2, "source": "aturan", "ref": "booklet 3.4: 2 poin per bola foam atau kubus" },
+      "restitution": { "value": null, "source": "TBD" },
+      "friction": { "value": null, "source": "TBD" },
+      "cda_m2": { "value": null, "source": "TBD" }
+    }
+  ]
+}

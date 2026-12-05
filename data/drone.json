@@ -1,0 +1,63 @@
+{
+  "meta": {
+    "status": "Konfigurasi dipilih pemilik; massa, geometri, dan inersia belum ada (TBD). Diisi saat data timbang/ukur tersedia (M1.5)."
+  },
+
+  "limits": {
+    "mtow_kg": { "value": 2.5, "source": "aturan", "ref": "booklet 3.3.3.2 dan 6.2: termasuk kapasitas payload penuh" },
+    "max_dimension_m": { "value": 1.0, "source": "aturan", "ref": "booklet 3.3.3.2 dan 6.3: termasuk diameter lingkaran propeller, kurang dari 1 m" },
+    "vtx_power_max_mw": { "value": 100, "source": "aturan", "ref": "booklet 3.3.6.11" },
+    "esc_current_limit_a": { "value": 55, "source": "keputusan", "ref": "SpeedyBee F405 V4 stack 55A; terapkan per rating papan, verifikasi datasheet [PRD 6.6]" }
+  },
+
+  "components": {
+    "frame": { "name": "TBS Source One V6 5 inch", "source": "keputusan", "wheelbase_m": { "value": null, "source": "TBD" }, "mass_kg": { "value": null, "source": "TBD" } },
+    "fc_esc": { "name": "SpeedyBee F405 V4 stack 55A", "source": "keputusan", "mass_kg": { "value": null, "source": "TBD" } },
+    "motor": { "ref_file": "motors/f60-pro-1950kv.json", "count": 4, "source": "keputusan" },
+    "prop": { "ref_file": "props/prop-51xx-tbd.json", "source": "keputusan" },
+    "video": { "name": "DJI O4 Air Unit Lite", "source": "keputusan", "mass_kg": { "value": null, "source": "TBD" } },
+    "radio": { "name": "RadioMaster TX16S via USB joystick", "source": "keputusan" },
+    "receiver": { "name": null, "source": "TBD", "mass_kg": { "value": null, "source": "TBD" } },
+    "battery_options": [
+      "batteries/cnhl-6s-1300.json",
+      "batteries/cnhl-6s-1500.json",
+      "batteries/cnhl-6s-2000.json",
+      "batteries/eve-50pl-6s.json"
+    ],
+    "battery_selected": { "value": null, "source": "TBD", "note": "Dipilih di simulator tanpa ubah kode [PRD K-01]." }
+  },
+
+  "carrier": {
+    "mass_max_kg": { "value": 0.25, "source": "aturan", "ref": "booklet 3.3.4.4: tanpa payload" },
+    "size_max_m": { "value": 0.2, "source": "aturan", "ref": "booklet 3.3.4.4: maksimal 20 cm ke segala arah" },
+    "mass_kg": { "value": null, "source": "TBD", "note": "Mekanisme payload ditunda; dimodelkan sebagai variabel waktu [PRD 2]." },
+    "mount_position_body_m": { "value": null, "source": "TBD", "note": "Posisi pasang [x, y, z] di frame FRD; menentukan CG [PRD 6.2b, G-4]." },
+    "payload_lowest_point_before_pickup_m": { "value": 0.01, "source": "aturan", "ref": "booklet 3.3.4.4: titik terendah payload sebelum pickup dalam 1 cm dari tanah" }
+  },
+
+  "mass_properties": {
+    "frame": "FRD, origin = pusat frame",
+    "empty_mass_kg": { "value": null, "source": "TBD" },
+    "cg_body_m": { "value": null, "source": "TBD" },
+    "inertia_kgm2": { "value": null, "source": "TBD", "note": "Tensor inersia badan drone tanpa baterai/payload; baterai dan payload ditambahkan dinamis [PRD 6.2b]." }
+  },
+
+  "motor_layout": {
+    "order": "M1 belakang-kanan, M2 depan-kanan, M3 belakang-kiri, M4 depan-kiri",
+    "spin": "M1 CW, M2 CCW, M3 CCW, M4 CW (asumsi props-in)",
+    "positions_body_m": { "value": null, "source": "TBD", "note": "Bergantung wheelbase." },
+    "source": "estimasi",
+    "ref": "PRD 6.4 [Usulan], verifikasi dengan konfigurasi drone"
+  },
+
+  "aero": {
+    "cda_body_m2": { "value": null, "source": "TBD", "note": "Per sumbu [PRD 6.5]." },
+    "k_rotor": { "value": null, "source": "TBD" }
+  },
+
+  "camera_fpv": {
+    "fov_deg": { "value": null, "source": "TBD" },
+    "tilt_deg": { "value": null, "source": "TBD" },
+    "latency_ms": { "value": null, "source": "TBD", "note": "Simulasi latensi video P2 [V-04]." }
+  }
+}
