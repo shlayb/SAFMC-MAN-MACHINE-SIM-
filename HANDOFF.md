@@ -1,4 +1,4 @@
-# Handoff
+﻿# Handoff
 ## Status (2026-12-05)
 - Dokumentasi selesai: PRD v1.1 (misi G-1..G-8), ringkasan arena, spek, referensi fisika dan INAV, log di progress/.
 - M1 selesai: data/*.json (arena asumsi, mission, drone, control, motor, prop, baterai), tiap nilai berlabel sumber. Nilai komponen masih banyak TBD.
@@ -16,11 +16,14 @@
 - Kode: JS ESM tanpa dependensi, Node 22+, uji dengan node:test. State fisika berupa array datar (IDX di drone.js).
 - Lisensi GPL-3.0 (`GPL-3.0-only`).
 
+
 ## Langkah berikutnya
-1. Putuskan acuan INAV untuk uji kesetaraan: 9.0.1 (firmware drone, disarankan) atau master c032abc. Lalu persetujuan mulai M3 (kendali Acro/Angle).
-2. Sebelum M3: baca ez_tune (ez_enabled = ON di drone), cek tanda pitch mixer INAV vs PRD 6.4, perbarui data/control.json dengan nilai drone, konfirmasi switch kill/arm TX16S.
-3. Review data/arena.json terhadap layout yang dipakai tim.
-4. Konfirmasi arti "6 payload" dan nilai t_pickup/t_drop (sekarang estimasi 5 s / 2 s).
-5. Kumpulkan data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai; tipe prop; susunan sel EVE 50PL. CAD (STEP/GLB) boleh untuk massa/CG/inersia.
-6. Fisika yang tertunda: pemuat data JSON (lapor field TBD), batas arus ESC, kontak lantai, f(J_adv).
-7. Konfirmasi ada/tidaknya booklet v2.0 (tidak ditemukan). Format pesanan serving counter, tinggi dinding, letak net: TBD.
+1. Konfirmasi acuan INAV 9.0.1 (dipakai sebagai default sesi 012). Arm = SA, kill = SB (diputuskan).
+2. M3 lanjut: baca pid.c (rate PID, FF/CD, iterm relax, Angle/Horizon) dan fc/rc_controls (rate curve, throttle); cek tanda pitch mixer lewat hitung tangan; tulis src/control satu modul per sesi (mulai stick -> rate target, uji E-01). Detail di progress/012.
+3. Review data/arena.json terhadap layout tim.
+4. Konfirmasi arti "6 payload" dan t_pickup/t_drop (estimasi 5 s / 2 s).
+5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai, tipe prop, susunan sel EVE 50PL.
+6. Fisika tertunda: pemuat data JSON, batas arus ESC, kontak lantai, f(J_adv).
+7. Konfirmasi booklet v2.0. Format pesanan serving counter, tinggi dinding, letak net: TBD.
+
+

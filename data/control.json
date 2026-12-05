@@ -1,70 +1,324 @@
 {
   "meta": {
     "firmware": "INAV",
-    "inav_commit": "c032abc83678f24b2ba27cf9299739389cd77d15",
-    "inav_version_on_drone": { "value": null, "source": "TBD", "note": "Versi INAV drone pemilik dan diff all belum ada [PRD 15.6]." },
-    "status": "Nilai default INAV master commit di atas (docs/control-inav.md, PRD bagian 7). Bukan hasil tuning drone asli."
+    "inav_commit": "d44f2cf6e60cc9318b10551291b596370b5c957b",
+    "inav_version_on_drone": {
+      "value": "9.0.1",
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "status": "Nilai drone dari diff all INAV 9.0.1 + source tag 9.0.1. ez_enabled=ON: nilai mc_*, filter, rate dihitung ulang dari ez_* saat runtime (src/main/flight/ez_tune.c); diff konsisten dengan rumus ez_tune. Belum diuji kesetaraan (E-01..E-04).",
+    "ez_tune": {
+      "enabled": {
+        "value": true,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "response": {
+        "value": 92,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "damping": {
+        "value": 108,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "stability": {
+        "value": 110,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "aggressiveness": {
+        "value": 80,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "rate": {
+        "value": 134,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "expo": {
+        "value": 118,
+        "source": "inav",
+        "ref": "docs/inav-diff-all-9.0.1.txt"
+      },
+      "filter_hz": {
+        "value": 110,
+        "source": "inav",
+        "ref": "default 9.0.1 settings.yaml, tidak ada di diff"
+      },
+      "axis_ratio": {
+        "value": 110,
+        "source": "inav",
+        "ref": "default 9.0.1 settings.yaml, tidak ada di diff"
+      },
+      "snappiness": {
+        "value": null,
+        "source": "TBD",
+        "ref": "default belum dibaca; dBoostMin = scale(snappiness,0..100 -> 1..0)"
+      }
+    }
   },
-  "looptime_us": { "value": 500, "source": "inav", "ref": "PRD 6.8, docs/control-inav.md" },
-
-  "rc": {
-    "rc_expo": { "value": 70, "source": "inav", "ref": "docs/control-inav.md" },
-    "rc_yaw_expo": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
-    "rate_roll_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
-    "rate_pitch_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
-    "rate_yaw_x10dps": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
-    "throttle_idle_percent": { "value": 8, "source": "inav", "ref": "PRD 7.2" },
-    "throttle_mid_expo": { "value": null, "source": "TBD", "note": "Kurva rcMid/expo throttle belum dibaca dari source." }
-  },
-
-  "pid": {
-    "roll": { "P": 40, "I": 30, "D": 23, "CD": 60 },
-    "pitch": { "P": 40, "I": 30, "D": 23, "CD": 60 },
-    "yaw": { "P": 85, "I": 45, "D": 0, "CD": 60 },
+  "looptime_us": {
+    "value": 500,
     "source": "inav",
-    "ref": "docs/control-inav.md tabel default",
-    "pid_sum_limit": { "value": null, "source": "TBD", "note": "Baca dari source atau diff drone [PRD 7.3]." },
-    "d_boost": { "value": 1, "source": "estimasi", "ref": "PRD 7.3: v1 = 1" },
-    "antigravity": { "value": 1, "source": "inav", "ref": "PRD 7.3: default 1 (nonaktif)" },
-    "tpa": { "value": 0, "source": "inav", "ref": "PRD 7.3: default 0" }
+    "ref": "PRD 6.8, docs/control-inav.md"
   },
-
+  "rc": {
+    "rc_expo": {
+      "value": 80,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "rc_yaw_expo": {
+      "value": 80,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "rate_roll_x10dps": {
+      "value": 70,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "rate_pitch_x10dps": {
+      "value": 70,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "rate_yaw_x10dps": {
+      "value": 60,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "throttle_idle_percent": {
+      "value": 8,
+      "source": "inav",
+      "ref": "default 9.0.1 settings.yaml throttle_idle"
+    },
+    "throttle_mid": {
+      "value": 50,
+      "source": "inav",
+      "ref": "default 9.0.1 thr_mid"
+    },
+    "throttle_expo": {
+      "value": 0,
+      "source": "inav",
+      "ref": "default 9.0.1 thr_expo"
+    }
+  },
+  "pid": {
+    "roll": {
+      "P": 36,
+      "I": 82,
+      "D": 24,
+      "CD": 80
+    },
+    "pitch": {
+      "P": 40,
+      "I": 90,
+      "D": 27,
+      "CD": 88
+    },
+    "yaw": {
+      "P": 43,
+      "I": 84,
+      "D": 0,
+      "CD": 90
+    },
+    "source": "inav",
+    "ref": "docs/inav-diff-all-9.0.1.txt + hitung ez_tune.c (pitch P/CD tidak ada di diff karena P=40 sama dengan default; CD pitch=88 dari rumus)",
+    "pid_sum_limit": {
+      "roll_pitch": 500,
+      "yaw": 400,
+      "source": "inav",
+      "ref": "src/main/flight/pid.c getPidSumLimit(), hard-coded 9.0.1"
+    },
+    "d_boost": {
+      "value": null,
+      "source": "TBD",
+      "ref": "bergantung ez_snappiness (default belum dibaca)"
+    },
+    "antigravity": {
+      "value": 1,
+      "source": "inav",
+      "ref": "PRD 7.3"
+    },
+    "tpa": {
+      "value": 0,
+      "tpa_rate": 20,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt",
+      "note": "tpa_rate=20 di diff; tpa_breakpoint belum dibaca"
+    }
+  },
   "filters_hz": {
-    "gyro_lpf": { "value": 60, "source": "inav", "ref": "PRD 7.3" },
-    "dterm_lpf": { "value": 110, "source": "inav", "ref": "PRD 7.3" },
-    "cd_lpf": { "value": 30, "source": "inav", "ref": "PRD 7.3" },
-    "iterm_relax_rp": { "value": 15, "source": "inav", "ref": "PRD 7.3" }
+    "gyro_lpf": {
+      "value": 110,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "gyro_filter_mode": {
+      "value": "STATIC",
+      "source": "inav",
+      "ref": "ez_tune.c: dyn LPF dimatikan; gyro_dyn_lpf_* di diff tidak aktif"
+    },
+    "dterm_lpf": {
+      "value": 105,
+      "type": "PT2",
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt = ez filter_hz - 5"
+    },
+    "dynamic_gyro_notch": {
+      "q": 250,
+      "min_hz": 73,
+      "mode": "3D",
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "setpoint_kalman_q": {
+      "value": 200,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "smith_predictor_delay_ms": {
+      "value": 1.447,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "iterm_relax_rp": {
+      "value": 15,
+      "source": "inav",
+      "ref": "default 9.0.1 mc_iterm_relax_cutoff"
+    }
   },
-
   "angle_horizon": {
-    "max_angle_deg": { "value": 45, "source": "inav", "ref": "docs/control-inav.md: 450 = 45 derajat" },
-    "mc_p_level": { "value": 20, "source": "inav", "ref": "docs/control-inav.md" },
-    "mc_i_level_hz": { "value": 15, "source": "inav", "ref": "docs/control-inav.md" }
+    "max_angle_deg": {
+      "value": 45,
+      "source": "inav",
+      "ref": "docs/control-inav.md: 450 = 45 derajat"
+    },
+    "mc_p_level": {
+      "value": 20,
+      "source": "inav",
+      "ref": "docs/control-inav.md"
+    },
+    "mc_i_level_hz": {
+      "value": 15,
+      "source": "inav",
+      "ref": "docs/control-inav.md"
+    }
   },
-
   "althold": {
-    "nav_mc_hover_thr": { "value": 1300, "source": "inav", "ref": "docs/control-inav.md" },
-    "pos_z_p": { "value": 50, "source": "inav", "ref": "docs/control-inav.md" },
-    "vel_z_pid": { "value": [100, 50, 10], "source": "inav", "ref": "docs/control-inav.md (P/I/D)" },
-    "climb_rate_cms": { "value": 200, "source": "estimasi", "ref": "PRD 7.5 [Usulan]" },
+    "nav_mc_hover_thr": {
+      "value": 1300,
+      "source": "inav",
+      "ref": "docs/control-inav.md"
+    },
+    "pos_z_p": {
+      "value": 50,
+      "source": "inav",
+      "ref": "docs/control-inav.md"
+    },
+    "vel_z_pid": {
+      "value": [
+        100,
+        50,
+        10
+      ],
+      "source": "inav",
+      "ref": "docs/control-inav.md (P/I/D)"
+    },
+    "climb_rate_cms": {
+      "value": 200,
+      "source": "estimasi",
+      "ref": "PRD 7.5 [Usulan]"
+    },
     "note": "Fitur P2, belum dikerjakan sebelum M6."
   },
-
   "failsafe": {
-    "procedure": { "value": "DROP", "source": "aturan", "ref": "booklet 5.3.2e: link loss, semua motor berhenti segera, tanpa hover/descent/RTH; default INAV adalah LAND, drone asli harus disetel DROP" },
-    "kill_switch": { "value": true, "source": "aturan", "ref": "booklet 3.3.6.14 dan 5.3.2g" }
+    "procedure": {
+      "value": "DROP",
+      "source": "aturan",
+      "ref": "booklet 5.3.2e: link loss, semua motor berhenti segera, tanpa hover/descent/RTH; default INAV adalah LAND, drone asli harus disetel DROP"
+    },
+    "kill_switch": {
+      "value": true,
+      "source": "aturan",
+      "ref": "booklet 3.3.6.14 dan 5.3.2g"
+    },
+    "arm_switch": {
+      "value": "SA",
+      "source": "keputusan",
+      "ref": "Pemilik 2026-12-05"
+    },
+    "kill_switch_tx16s": {
+      "value": "SB",
+      "source": "keputusan",
+      "ref": "Pemilik 2026-12-05"
+    },
+    "airmode": {
+      "type": "THROTTLE_THRESHOLD",
+      "threshold_us": 1150,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt + default 9.0.1"
+    }
   },
-
   "sensor": {
-    "gyro_delay_s": { "value": 0, "source": "estimasi", "ref": "PRD 7.7: default 0, bisa diatur" },
-    "gyro_noise_dps": { "value": 0, "source": "estimasi", "ref": "PRD 7.7: default 0, bisa diatur" },
-    "baro_noise_m": { "value": null, "source": "TBD", "note": "Untuk Althold P2 [PRD 7.5]." }
+    "gyro_delay_s": {
+      "value": 0,
+      "source": "estimasi",
+      "ref": "PRD 7.7: default 0, bisa diatur"
+    },
+    "gyro_noise_dps": {
+      "value": 0,
+      "source": "estimasi",
+      "ref": "PRD 7.7: default 0, bisa diatur"
+    },
+    "baro_noise_m": {
+      "value": null,
+      "source": "TBD",
+      "note": "Untuk Althold P2 [PRD 7.5]."
+    }
   },
-
   "mixer": {
     "layout": "quad_x",
-    "order": ["M1 belakang-kanan", "M2 depan-kanan", "M3 belakang-kiri", "M4 depan-kiri"],
-    "source": "estimasi",
-    "ref": "PRD 6.4 [Usulan], verifikasi dengan konfigurasi drone"
+    "columns": "throttle,roll,pitch,yaw",
+    "motors": [
+      [
+        1,
+        -1,
+        1,
+        -1
+      ],
+      [
+        1,
+        -1,
+        -1,
+        1
+      ],
+      [
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        1,
+        1,
+        -1,
+        -1
+      ]
+    ],
+    "order": [
+      "M1 belakang-kanan",
+      "M2 depan-kanan",
+      "M3 belakang-kiri",
+      "M4 depan-kiri"
+    ],
+    "source": "inav",
+    "ref": "docs/inav-diff-all-9.0.1.txt mmix 0..3; mixer.c: rpyMix=pitch*p+roll*r-yawMult*yaw*y",
+    "note": "Tanda pitch: motor belakang +1, depan -1 (berlawanan PRD 6.4 dalam konvensi). Verifikasi dengan hitung tangan di E-02 sebelum kode mixer."
   }
 }
