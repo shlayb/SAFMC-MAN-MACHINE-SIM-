@@ -1,4 +1,4 @@
-# PRD - SAFMC 2027 Man-Machine FPV Simulator
+﻿# PRD - SAFMC 2027 Man-Machine FPV Simulator
 Versi 1.1 (revisi setelah evaluasi, menunggu persetujuan) - 2026-12-05
 Label: **[INAV]** dari source commit c032abc83678f24b2ba27cf9299739389cd77d15, **[Aturan]** dari booklet v1.0, **[Keputusan]** disetujui pemilik, **[Usulan]** belum disetujui, **TBD** belum ada data.
 
@@ -255,14 +255,14 @@ Rumus bantu: hover bila sum T = m g, sehingga W_hover = sqrt(m g / (4 kT)).
 | T-08 | Aturan misi | skor, unlock, trip sesuai booklet |
 
 ### 10.1 Uji kesetaraan INAV
-Referensi: keluaran kode INAV pada commit `c032abc83678f24b2ba27cf9299739389cd77d15` (harness yang mengompilasi fungsi terkait atau INAV SITL; kelayakan TBD). Parameter, input, dan kondisi awal sama.
+Referensi: source INAV 9.0.1 (`d44f2cf6e60cc9318b10551291b596370b5c957b`, firmware drone), diputuskan pemilik 2026-12-05. Tanpa SITL/harness terpisah: kendali JS di src/control adalah satu-satunya flight controller simulator; E-01..E-04 dibuktikan dengan perhitungan tangan dari source (bukan keluaran firmware). Klaim: "INAV control-law approximation". Parameter, input, dan kondisi awal sama.
 | ID | Dibandingkan | Toleransi [Usulan] |
 |---|---|---|
 | E-01 | stick -> rate target | <= 1 deg/s |
 | E-02 | P, I, D, CD, output PID untuk deret gyro yang sama | <= 2% rentang |
 | E-03 | output mixer tiap motor, termasuk saturasi | <= 1% |
 | E-04 | rate target mode Angle | <= 2% |
-| E-05 | respons loop tertutup dan pemulihan gangguan (butuh SITL) | RMS rate <= 10% |
+| E-05 | respons loop tertutup dan pemulihan gangguan (butuh SITL; DIBATALKAN, tanpa SITL) | RMS rate <= 10% |
 Jalur sensor: gyro dengan filter dan delay yang sama; attitude dari estimator tiruan atau diberi label ideal.
 
 ### 10.2 Prosedur validasi terhadap drone nyata
@@ -312,3 +312,4 @@ M3 selesai juga mensyaratkan E-01 sampai E-04; M5 mencakup M-08.
 4. Berat komponen dan data baterai.
 5. Susunan sel EVE 50PL (diasumsikan 6S1P, belum dikonfirmasi).
 6. Versi INAV drone: 9.0.1 (`docs/inav-diff-all-9.0.1.txt`); commit acuan uji kesetaraan masih master c032abc (10.0.0), perlu diputuskan apakah diganti ke 9.0.1. Lisensi: GPL-3.0 [Keputusan]. Firmware: INAV [Keputusan].
+
