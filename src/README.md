@@ -1,0 +1,1 @@
+Kode simulator (belum dimulai).
