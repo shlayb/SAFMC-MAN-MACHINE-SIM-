@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>SAFMC 2027 Man-Machine FPV Simulator (M4 demo)</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:13px monospace}
+  #hud{position:fixed;left:8px;top:8px;background:#0008;padding:6px 8px;white-space:pre;pointer-events:none}
+  #warn{position:fixed;left:8px;bottom:8px;background:#7a1f1fcc;padding:6px 8px;max-width:520px}
+  #help{position:fixed;right:8px;top:8px;background:#0008;padding:6px 8px;white-space:pre}
+</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="hud"></div>
+<div id="help">Spasi: arm (SA)   K: kill (SB)   L: link loss
+Panah: roll/pitch   A/D: yaw   W/S: throttle
+M: mode acro/angle/horizon   C: kamera FPV/chase
+R: reset</div>
+<div id="warn">DEMO: fisika memakai nilai SINTETIS (belum terkalibrasi), arena = koordinat estimasi, tinggi dinding TBD (visual 2 m), FOV/tilt kamera TBD (visual). Bukan data drone SAFMC.</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
