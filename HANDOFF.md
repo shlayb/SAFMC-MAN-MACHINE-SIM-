@@ -5,7 +5,8 @@
 - M2 selesai: src/physics (6-DOF, motor, baterai, massa dinamis, RK4); `npm test` 6 tes lulus (T-01, T-02, T-06, dll). Memakai nilai SINTETIS di tests/fixture.js, bukan data drone.
 - Lisensi repo: GPL-3.0 (LICENSE).
 - `diff all` drone diterima: INAV 9.0.1 (docs/inav-diff-all-9.0.1.txt), ringkasan dan risiko di docs/control-inav.md.
-- Belum ada: pemuat data/*.json ke fisika, kendali (M3), render/arena 3D (M4), misi (M5).
+- M3 sebagian: src/control/rc.js + tests/control.test.js (E-01 hitung tangan; npm test 10 lulus). Tanda pitch INAV terverifikasi (positif = hidung turun).
+- Belum ada: pemuat data/*.json ke fisika, sisa kendali (PID, mixer, Angle, arm/kill), render/arena 3D (M4), misi (M5).
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV (tanpa tujuan tuning PID drone asli).
@@ -25,6 +26,7 @@
 5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai, tipe prop, susunan sel EVE 50PL.
 6. Fisika tertunda: pemuat data JSON, batas arus ESC, kontak lantai, f(J_adv).
 7. Konfirmasi booklet v2.0. Format pesanan serving counter, tinggi dinding, letak net: TBD.
+
 
 
 
