@@ -106,6 +106,36 @@
       "value": 0,
       "source": "inav",
       "ref": "default 9.0.1 thr_expo"
+    },
+    "deadband": {
+      "value": 2,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
+    },
+    "yaw_deadband": {
+      "value": 2,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
+    },
+    "min_check": {
+      "value": 1100,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
+    },
+    "min_command": {
+      "value": 1000,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
+    },
+    "max_throttle": {
+      "value": 2000,
+      "source": "inav",
+      "ref": "src/main/flight/mixer.c #define MAX_THROTTLE"
+    },
+    "airmode_threshold_us": {
+      "value": 1150,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
     }
   },
   "pid": {
@@ -136,9 +166,9 @@
       "ref": "src/main/flight/pid.c getPidSumLimit(), hard-coded 9.0.1"
     },
     "d_boost": {
-      "value": null,
-      "source": "TBD",
-      "ref": "bergantung ez_snappiness (default belum dibaca)"
+      "value": 1,
+      "source": "estimasi",
+      "ref": "dBoostMin default 1 (ez_snappiness 0); dBoostMax 1.25 tidak dimodelkan"
     },
     "antigravity": {
       "value": 1,
@@ -150,7 +180,19 @@
       "tpa_rate": 20,
       "source": "inav",
       "ref": "docs/inav-diff-all-9.0.1.txt",
-      "note": "tpa_rate=20 di diff; tpa_breakpoint belum dibaca"
+      "note": "tpa_rate=20 di diff; tpa_breakpoint belum dibaca",
+      "tpa_breakpoint": 1500,
+      "dynPID_on_yaw": false
+    },
+    "pid_iterm_limit_percent": {
+      "value": 33,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
+    },
+    "iterm_windup_percent": {
+      "value": 50,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default)"
     }
   },
   "filters_hz": {
@@ -191,13 +233,18 @@
       "value": 15,
       "source": "inav",
       "ref": "default 9.0.1 mc_iterm_relax_cutoff"
+    },
+    "cd_lpf": {
+      "value": 30,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default) mc_cd_lpf_hz"
     }
   },
   "angle_horizon": {
     "max_angle_deg": {
       "value": 45,
       "source": "inav",
-      "ref": "docs/control-inav.md: 450 = 45 derajat"
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default) max_angle_inclination_rll=450 decideg"
     },
     "mc_p_level": {
       "value": 20,
@@ -208,6 +255,11 @@
       "value": 15,
       "source": "inav",
       "ref": "docs/control-inav.md"
+    },
+    "mc_d_level": {
+      "value": 75,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default) horizon transition"
     }
   },
   "althold": {
