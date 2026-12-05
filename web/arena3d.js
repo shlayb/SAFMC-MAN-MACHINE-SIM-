@@ -6,7 +6,7 @@ import { arenaToThree, nedToThree } from '../src/render/coords.js';
 
 const WALL_H_VISUAL = 2.0; // tinggi dinding TBD di data; hanya untuk tampilan
 
-export function buildArena(arena) {
+export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
   const g = new THREE.Group();
   const [W, H] = arena.size_m.value;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ color: 0x3a3f45 }));
@@ -39,8 +39,8 @@ export function buildArena(arena) {
   for (const w of arena.walls) {
     const [x1, y1] = w.p1, [x2, y2] = w.p2;
     const len = Math.hypot(x2 - x1, y2 - y1);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, WALL_H_VISUAL, 0.08), wallMat);
-    m.position.set(...arenaToThree([(x1 + x2) / 2, (y1 + y2) / 2, WALL_H_VISUAL / 2]));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, wallHeightM, 0.08), wallMat);
+    m.position.set(...arenaToThree([(x1 + x2) / 2, (y1 + y2) / 2, wallHeightM / 2]));
     m.rotation.y = Math.atan2(y2 - y1, x2 - x1);
     g.add(m);
   }

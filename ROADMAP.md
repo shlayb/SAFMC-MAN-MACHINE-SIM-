@@ -5,7 +5,7 @@
 - [ ] 1.5 Kalibrasi: thrust test, discharge baterai, massa/CG/inersia, uji jatuh payload
 - [x] 2. M2 fisika drone (6-DOF, motor, baterai); T-01, T-02, T-06 lulus dengan nilai uji sintetis. Belum: muat dari data/*.json, batas arus ESC, f(J_adv)
 - [x] 2.5 M3 kendali INAV 9.0.1 (Acro/Angle/Horizon, arm/kill/link loss): T-03/04/05/07a/07b lulus (fisika sintetis); E-01..E-04 hitung tangan, tanpa SITL (keputusan sesi 015)
-- [x] 3. M4 Arena 3D 20x20 m, tabrakan dinding/lantai, FPV/chase/atas, OSD (sesi 016, 018; pemetaan TX16S fisik belum diuji)
+- [x] 3. M4 Arena 3D 20x20 m, tabrakan dinding/lantai, FPV/chase/atas, Game UI & Settings lengkap, ekspor CSV (sesi 016, 018, 019; pemetaan TX16S fisik belum diuji)
 - [x] 4. Kontrol, mode terbang, kamera FPV (keyboard + gamepad TBD map)
 - [x] 5. M5 Payload pickup/drop, lintasan M-08, aturan, pelanggaran, skoring T-08 (sesi 018)
 - [x] 5.5 Pilot virtual (G-9): stick otomatis mirip manusia mode Angle, lintas arena & cetak skor tanpa crash/overfly (sesi 018; mode Acro & kalibrasi log manusia menyusul)

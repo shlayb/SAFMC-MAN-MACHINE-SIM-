@@ -1,70 +1,326 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Demo M5 + M5.5: arena 3D, tabrakan, misi/skoring, payload M-08, OSD baterai, dan Pilot Virtual (G-9).
-// Fisika SINTETIS (src/data/synthetic.js).
+// Aplikasi simulator SAFMC 2027 (M4 + M5 + M5.5 + Game UI & Settings).
+// Fisika SINTETIS (src/data/synthetic.js); semua nilai estimasi/TBD ditandai di UI.
 import * as THREE from 'three';
-import { IDX, initialState, step, powerState } from '../src/physics/drone.js';
+import { IDX, initialState, step, powerState, hoverSolution } from '../src/physics/drone.js';
 import { FlightController } from '../src/control/controller.js';
 import { makeCfg } from '../src/data/synthetic.js';
 import { nedToThree, quatThree, arenaToThree } from '../src/render/coords.js';
 import { arenaToNed } from '../src/world/arena.js';
-import { MissionEngine, computeDynamicMass } from '../src/mission/engine.js';
+import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/mission/engine.js';
 import { VirtualPilot } from '../src/pilot/virtualPilot.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
+import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 
-const [arena, control, missionCfg] = await Promise.all([
+const [arena, baseControl, missionCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
   fetch('../data/control.json').then((r) => r.json()),
   fetch('../data/mission.json').then((r) => r.json()),
 ]);
 
-const BASE_MASS_ITEMS = [{ m: 0.8, r: [0, 0, 0], J: [2e-3, 0, 0, 0, 2e-3, 0, 0, 0, 3.5e-3] }];
-const cfg = makeCfg();
-const DT = control.looptime_us.value * 1e-6; // 2000 Hz
-const PILOT_DIV = 20; // pilot dipanggil 100 Hz
+const DT = baseControl.looptime_us.value * 1e-6; // 2000 Hz
+const PILOT_DIV = 20; // 100 Hz
 
+// ---- Three.js Scene ----
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 document.body.appendChild(renderer.domElement);
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87a9c8);
-scene.add(buildArena(arena));
+let arenaGroup = buildArena(arena, 2.0);
+scene.add(arenaGroup);
 const droneMesh = buildDroneMesh();
 scene.add(droneMesh);
 const visuals = new PayloadVisuals(scene, droneMesh);
-const cam = new THREE.PerspectiveCamera(90, innerWidth / innerHeight, 0.05, 200); // FOV 90 = visual, TBD
+const cam = new THREE.PerspectiveCamera(95, innerWidth / innerHeight, 0.05, 200);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
 });
 
-// ---- input & kontrol UI ----
+// ---- State Pengaturan & Simulasi ----
+let settings = createDefaultSettings(baseControl, missionCfg);
+let draft = { ...settings };
+
+let playing = false;
+let hasStartedOnce = false;
+let autopilot = true; // default dipilih di menu start: Pilot Virtual
+let camIdx = 2;       // default di menu start: Atas (Arena) agar langsung kelihatan
+let simSpeed = 1;
+let armSw = false, killSw = false, linkLoss = false;
+let kbThrottle = 1000;
+let resultShown = false;
+
+let cfg, activeControl, baseMassItems, fc, mission, pilot, x;
+let mahUsed = 0, stepCount = 0, pilotOut = null, out = null, sticks = null;
+let csvRows = [];
+
+function buildActiveControl(s) {
+  const c = structuredClone(baseControl);
+  c.rc.rate_roll_x10dps.value = s.rateRollPitch;
+  c.rc.rate_pitch_x10dps.value = s.rateRollPitch;
+  c.rc.rate_yaw_x10dps.value = s.rateYaw;
+  c.rc.rc_expo.value = s.rcExpo;
+  c.rc.rc_yaw_expo.value = s.rcYawExpo;
+  c.angle_horizon.max_angle_deg.value = s.maxAngleDeg;
+  c.angle_horizon.mc_p_level.value = s.mcPLevel;
+  return c;
+}
+
+function buildActivePhysics(s) {
+  const c = makeCfg();
+  const massRatio = s.droneBaseMassKg / 0.80;
+  baseMassItems = [{
+    m: s.droneBaseMassKg,
+    r: [0, 0, 0],
+    J: [2e-3 * massRatio, 0, 0, 0, 2e-3 * massRatio, 0, 0, 0, 3.5e-3 * massRatio],
+  }];
+  c.mass = computeDynamicMass(baseMassItems, []);
+  c.battery.capacityAh = s.capacityAh;
+  c.battery.rInt = s.rInt;
+  c.motor.tauM = s.tauM;
+  return c;
+}
+
+function rebuildArenaWalls(wallHeightM) {
+  scene.remove(arenaGroup);
+  arenaGroup = buildArena(arena, wallHeightM);
+  scene.add(arenaGroup);
+}
+
+function resetDroneAtLaunchpad() {
+  fc = new FlightController(activeControl, DT);
+  x = initialState({ p: arenaToNed([...arena.launchpad_start.pos, 0]) });
+  cfg.mass = computeDynamicMass(baseMassItems, []);
+  kbThrottle = 1000;
+  armSw = killSw = linkLoss = false;
+  mahUsed = 0;
+  stepCount = 0;
+  pilotOut = null;
+  out = fc.output();
+  sticks = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, src: 'keyboard' };
+}
+
+function applySettingsAndReset(newSettings) {
+  settings = { ...newSettings };
+  draft = { ...settings };
+  cam.fov = settings.fovDeg;
+  cam.updateProjectionMatrix();
+  rebuildArenaWalls(settings.wallHeightM);
+
+  activeControl = buildActiveControl(settings);
+  cfg = buildActivePhysics(settings);
+  const hoverSol = hoverSolution(cfg, 1.0);
+
+  mission = new MissionEngine(arena, missionCfg, {
+    capacity: settings.capacity,
+    tPickupS: settings.tPickupS,
+    tDropS: settings.tDropS,
+    onePerAction: settings.onePerAction,
+    cleanInsideMargin: settings.cleanInsideMargin,
+    orders: createServingOrders({ preset: settings.orderPreset, seed: settings.orderSeed }),
+    mountBodyM: [settings.mountXcm / 100, settings.mountYcm / 100, settings.mountZcm / 100],
+    worldOpts: { wallHeightM: settings.wallHeightM },
+  });
+
+  pilot = new VirtualPilot(arena, activeControl, {
+    seed: settings.pilotSeed,
+    hoverThrottle01: hoverSol.throttle,
+    human: {
+      cruiseSpeedMps: settings.cruiseSpeedMps,
+      cornerSpeedMps: settings.cornerSpeedMps,
+      cruiseAltM: settings.cruiseAltM,
+      dropAltM: settings.dropAltM,
+      maxTiltCmdDeg: settings.maxTiltCmdDeg,
+      reactionDelayS: settings.reactionDelayMs / 1000,
+      perceptionPosNoiseM: settings.perceptionPosNoiseM,
+      tremorUs: settings.tremorUs,
+      stickLpfHz: settings.stickLpfHz,
+    },
+  });
+
+  visuals.clear();
+  csvRows = [];
+  resultShown = false;
+  document.getElementById('result-overlay').classList.add('hidden');
+  resetDroneAtLaunchpad();
+  syncButtons();
+}
+
+// ---- UI Wiring ----
+const $ = (id) => document.getElementById(id);
+
+function syncButtons() {
+  const playBtn = $('btn-play');
+  playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+  playBtn.classList.toggle('primary', !playing);
+  playBtn.classList.toggle('warn', playing);
+
+  const pBtn = $('btn-pilot');
+  pBtn.textContent = autopilot ? '🤖 Pilot Virtual: ON' : '🤖 Pilot Virtual: OFF';
+  pBtn.classList.toggle('active', autopilot);
+
+  document.querySelectorAll('#seg-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
+  document.querySelectorAll('#menu-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
+  document.querySelectorAll('#seg-speed .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.speed) === simSpeed));
+
+  $('btn-arm').classList.toggle('success', armSw || (autopilot && out?.armed));
+  $('btn-kill').classList.toggle('active', killSw);
+  $('btn-link').textContent = linkLoss ? 'Link: LOST' : 'Link: OK';
+  $('btn-link').classList.toggle('danger', linkLoss);
+}
+
+function setPlaying(v) {
+  playing = v;
+  if (playing) {
+    hasStartedOnce = true;
+    $('menu-overlay').classList.add('hidden');
+  } else {
+    $('menu-title').textContent = hasStartedOnce ? 'Simulasi Dijeda' : 'FPV Mission Simulator';
+    $('btn-start-game').textContent = hasStartedOnce ? '▶ LANJUTKAN' : '▶ PLAY SIMULASI';
+    $('menu-overlay').classList.remove('hidden');
+  }
+  syncButtons();
+}
+
+function openSettings(open) {
+  $('settings-drawer').classList.toggle('open', open);
+}
+
+// Menu overlay cards & start button
+$('pick-auto').addEventListener('click', () => {
+  autopilot = true;
+  $('pick-auto').classList.add('selected');
+  $('pick-manual').classList.remove('selected');
+  syncButtons();
+});
+$('pick-manual').addEventListener('click', () => {
+  autopilot = false;
+  $('pick-manual').classList.add('selected');
+  $('pick-auto').classList.remove('selected');
+  syncButtons();
+});
+$('menu-cam').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cam]');
+  if (!b) return;
+  camIdx = Number(b.dataset.cam);
+  syncButtons();
+});
+$('btn-start-game').addEventListener('click', () => setPlaying(true));
+$('btn-menu-settings').addEventListener('click', () => openSettings(true));
+
+// Topbar buttons
+$('btn-play').addEventListener('click', () => setPlaying(!playing));
+$('btn-reset').addEventListener('click', () => {
+  applySettingsAndReset(settings);
+  if (!playing) setPlaying(true);
+});
+$('btn-pilot').addEventListener('click', () => {
+  autopilot = !autopilot;
+  if (autopilot) { killSw = false; linkLoss = false; }
+  syncButtons();
+});
+$('seg-cam').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cam]');
+  if (!b) return;
+  camIdx = Number(b.dataset.cam);
+  syncButtons();
+});
+$('seg-speed').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-speed]');
+  if (!b) return;
+  simSpeed = Number(b.dataset.speed);
+  syncButtons();
+});
+$('btn-settings').addEventListener('click', () => openSettings(!$('settings-drawer').classList.contains('open')));
+$('btn-close-settings').addEventListener('click', () => openSettings(false));
+
+// Settings tabs
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelector(`.tab-pane[data-pane="${btn.dataset.tab}"]`)?.classList.add('active');
+  });
+});
+
+function mountSettingsPanel() {
+  buildSettingsUI($('settings-body'), draft, (key, d) => {
+    // Beberapa setting bisa berlaku live tanpa reset!
+    if (key === 'fovDeg') { settings.fovDeg = d.fovDeg; cam.fov = d.fovDeg; cam.updateProjectionMatrix(); }
+    if (key === 'camTiltDeg') { settings.camTiltDeg = d.camTiltDeg; }
+    if (key === 'showPath') { settings.showPath = d.showPath; }
+    if (key === 'manualMode') { settings.manualMode = d.manualMode; }
+    if (key === 'windE') { settings.windE = d.windE; }
+    if (key === 'windN') { settings.windN = d.windN; }
+  });
+}
+
+$('btn-apply').addEventListener('click', () => {
+  applySettingsAndReset(draft);
+  openSettings(false);
+  if (!playing) setPlaying(true);
+});
+$('btn-defaults').addEventListener('click', () => {
+  draft = createDefaultSettings(baseControl, missionCfg);
+  mountSettingsPanel();
+});
+
+// Quick action buttons
+$('btn-arm').addEventListener('click', () => { armSw = !armSw; syncButtons(); });
+$('btn-kill').addEventListener('click', () => { killSw = !killSw; if (killSw) autopilot = false; syncButtons(); });
+$('btn-link').addEventListener('click', () => { linkLoss = !linkLoss; syncButtons(); });
+$('btn-swap').addEventListener('click', () => {
+  const r = mission.swapBattery(x, fc.armed);
+  if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
+});
+$('btn-drone').addEventListener('click', () => {
+  const r = mission.switchToNextDrone();
+  if (r.ok) resetDroneAtLaunchpad();
+});
+$('btn-csv').addEventListener('click', () => downloadFlightCsv(csvRows));
+
+// Result modal
+$('btn-res-replay').addEventListener('click', () => {
+  applySettingsAndReset(settings);
+  setPlaying(true);
+});
+$('btn-res-csv').addEventListener('click', () => downloadFlightCsv(csvRows));
+$('btn-res-close').addEventListener('click', () => $('result-overlay').classList.add('hidden'));
+
+// ---- Keyboard & Gamepad ----
 const keys = new Set();
 const MODES = ['acro', 'angle', 'horizon'];
-const CAMS = ['FPV', 'chase', 'atas'];
-let mode = 1; // default angle agar ramah demo
-let camIdx = 0;
-let armSw = false, killSw = false, linkLoss = false;
-let autopilot = false;
-let simSpeed = 1;
-let pilotSeed = 1;
-let kbThrottle = 1000;
 
 addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (keys.has(e.code)) return;
   keys.add(e.code);
-  if (e.code === 'Space') armSw = !armSw;
-  if (e.code === 'KeyK') { killSw = !killSw; if (killSw) autopilot = false; }
-  if (e.code === 'KeyL') linkLoss = !linkLoss;
-  if (e.code === 'KeyM') mode = (mode + 1) % 3;
-  if (e.code === 'KeyC') camIdx = (camIdx + 1) % 3;
+  if (e.code === 'Escape') {
+    if ($('settings-drawer').classList.contains('open')) openSettings(false);
+    else setPlaying(!playing);
+  }
+  if (e.code === 'Space') { e.preventDefault(); armSw = !armSw; syncButtons(); }
+  if (e.code === 'KeyK') { killSw = !killSw; if (killSw) autopilot = false; syncButtons(); }
+  if (e.code === 'KeyL') { linkLoss = !linkLoss; syncButtons(); }
+  if (e.code === 'KeyM') {
+    const idx = (MODES.indexOf(settings.manualMode) + 1) % 3;
+    settings.manualMode = MODES[idx];
+    draft.manualMode = settings.manualMode;
+  }
+  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 3; syncButtons(); }
   if (e.code === 'KeyP') {
     autopilot = !autopilot;
-    if (autopilot) { killSw = false; linkLoss = false; mode = 1; }
+    if (autopilot) { killSw = false; linkLoss = false; }
+    syncButtons();
   }
-  if (e.code === 'Digit1') simSpeed = 1;
-  if (e.code === 'Digit2') simSpeed = 2;
-  if (e.code === 'Digit4') simSpeed = 4;
+  if (e.code === 'Digit1') { simSpeed = 1; syncButtons(); }
+  if (e.code === 'Digit2') { simSpeed = 2; syncButtons(); }
+  if (e.code === 'Digit4') { simSpeed = 4; syncButtons(); }
   if (e.code === 'KeyB') {
     const r = mission.swapBattery(x, fc.armed);
     if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
@@ -73,16 +329,15 @@ addEventListener('keydown', (e) => {
     const r = mission.switchToNextDrone();
     if (r.ok) resetDroneAtLaunchpad();
   }
-  if (e.code === 'KeyR') resetMission();
+  if (e.code === 'KeyR') { applySettingsAndReset(settings); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 
-// Pemetaan gamepad TX16S (USB joystick): urutan axis TBD, dipakai asumsi AETR.
 function readManualSticks(dt) {
   const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.axes.length >= 4);
   if (gp) {
     const us = (a) => 1500 - 500 * a;
-    return { roll: 1500 + 500 * gp.axes[0], pitch: us(gp.axes[1]), throttle: us(gp.axes[2]), yaw: 1500 + 500 * gp.axes[3], src: 'gamepad(TBD map)' };
+    return { roll: 1500 + 500 * gp.axes[0], pitch: us(gp.axes[1]), throttle: us(gp.axes[2]), yaw: 1500 + 500 * gp.axes[3], src: 'TX16S / Gamepad (TBD map)' };
   }
   const k = (c) => (keys.has(c) ? 1 : 0);
   if (k('KeyW')) kbThrottle += 400 * dt;
@@ -97,31 +352,11 @@ function readManualSticks(dt) {
   };
 }
 
-// ---- simulasi ----
-let fc, mission, pilot, x, mahUsed, stepCount, pilotOut, out, sticks;
+// Init
+applySettingsAndReset(settings);
+mountSettingsPanel();
 
-function resetDroneAtLaunchpad() {
-  fc = new FlightController(control, DT);
-  x = initialState({ p: arenaToNed([...arena.launchpad_start.pos, 0]) });
-  cfg.mass = computeDynamicMass(BASE_MASS_ITEMS, []);
-  kbThrottle = 1000;
-  armSw = killSw = linkLoss = false;
-  mahUsed = 0;
-  stepCount = 0;
-  pilotOut = null;
-  out = fc.output();
-  sticks = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, src: 'keyboard' };
-}
-
-function resetMission() {
-  mission = new MissionEngine(arena, missionCfg);
-  pilot = new VirtualPilot(arena, control, { seed: pilotSeed++ });
-  visuals.clear();
-  resetDroneAtLaunchpad();
-  autopilot = false;
-}
-resetMission();
-
+// ---- Loop Render & Simulasi ----
 let last = performance.now(), acc = 0;
 function fmtTime(s) {
   const m = Math.floor(s / 60);
@@ -129,63 +364,111 @@ function fmtTime(s) {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
+function showResultModal(sum) {
+  resultShown = true;
+  playing = false;
+  syncButtons();
+  $('res-kicker').textContent = sum.disqualified ? 'DISKUALIFIKASI' : sum.ordersCompleted === sum.ordersTotal ? 'MISI LENGKAP!' : 'MISI BERAKHIR';
+  $('res-title').textContent = `Skor Akhir: ${sum.score} Poin`;
+  $('res-grid').innerHTML = `
+    <div class="stat-box"><div class="stat-lbl">Waktu Akhir</div><div class="stat-val">${fmtTime(sum.timeS)}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Poin Terakhir</div><div class="stat-val accent">${fmtTime(sum.lastScoreTimeS)}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Trip</div><div class="stat-val">${sum.trips}/${sum.maxTrips}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Pesanan</div><div class="stat-val good">${sum.ordersCompleted}/${sum.ordersTotal}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Sisa Baterai</div><div class="stat-val">${(x[IDX.soc] * 100).toFixed(0)}%</div></div>
+    <div class="stat-box"><div class="stat-lbl">Pelanggaran</div><div class="stat-val ${sum.violations ? 'bad' : ''}">${sum.violations}</div></div>
+  `;
+  $('result-overlay').classList.remove('hidden');
+}
+
+const cargoLabels = {
+  green_beanbag: 'Hijau',
+  red_beanbag: 'Merah',
+  foam_ball: 'Bola',
+  cube_beanbag: 'Kubus',
+};
+
 function frame(now) {
   const dtWall = Math.min(0.05, (now - last) / 1000);
   last = now;
   const manual = readManualSticks(dtWall);
   if (!sticks) sticks = manual;
-  acc += dtWall * simSpeed;
-  const maxSub = 200 * simSpeed;
-  let n = 0;
 
-  while (acc >= DT && n < maxSub) {
-    let rcIn;
-    let act;
-    if (autopilot && !killSw && !linkLoss && !mission.finished) {
-      if (stepCount % PILOT_DIV === 0 || !pilotOut) {
-        pilotOut = pilot.step(x, DT * PILOT_DIV, mission);
+  if (playing) {
+    acc += dtWall * simSpeed;
+    const maxSub = 200 * simSpeed;
+    let n = 0;
+    const windNed = [settings.windN, settings.windE, 0];
+
+    while (acc >= DT && n < maxSub) {
+      let rcIn;
+      let act;
+      if (autopilot && !killSw && !linkLoss && !mission.finished) {
+        if (stepCount % PILOT_DIV === 0 || !pilotOut) {
+          pilotOut = pilot.step(x, DT * PILOT_DIV, mission);
+        }
+        rcIn = pilotOut.rc;
+        act = pilotOut.actions;
+        sticks = { ...rcIn, src: `Pilot Virtual (seed ${pilot.seed})` };
+      } else {
+        rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: settings.manualMode };
+        act = { pickup: keys.has('KeyF'), drop: keys.has('KeyG') };
+        sticks = manual;
+        pilotOut = null;
       }
-      rcIn = pilotOut.rc;
-      act = pilotOut.actions;
-      sticks = { ...rcIn, src: `pilot-virtual (seed ${pilot.seed})` };
-    } else {
-      rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: MODES[mode] };
-      act = { pickup: keys.has('KeyF'), drop: keys.has('KeyG') };
-      sticks = manual;
-      pilotOut = null;
-    }
 
-    out = fc.step(rcIn, { q: x.slice(IDX.q, IDX.q + 4), w: x.slice(IDX.w, IDX.w + 3) });
-    const prevX = x;
-    x = step(x, { throttle: out.throttle }, cfg, DT);
-    const pwr = powerState(x, cfg);
-    mahUsed += (pwr.I * DT * 1000) / 3600;
+      out = fc.step(rcIn, { q: x.slice(IDX.q, IDX.q + 4), w: x.slice(IDX.w, IDX.w + 3) });
+      const prevX = x;
+      x = step(x, { throttle: out.throttle, wind: windNed }, cfg, DT);
+      const pwr = powerState(x, cfg);
+      mahUsed += (pwr.I * DT * 1000) / 3600;
 
-    const mRes = mission.step(prevX, x, DT, { ...act, armed: out.armed, cgBodyM: cfg.mass.c });
-    x = mRes.state;
-    if (mRes.massChanged) {
-      cfg.mass = computeDynamicMass(BASE_MASS_ITEMS, mission.carried);
-    }
-    if (mRes.collision.crashed) {
-      fc.disarm('crash');
-      armSw = false;
-      autopilot = false;
-    }
+      const mRes = mission.step(prevX, x, DT, { ...act, armed: out.armed, cgBodyM: cfg.mass.c });
+      x = mRes.state;
+      if (mRes.massChanged) {
+        cfg.mass = computeDynamicMass(baseMassItems, mission.carried);
+      }
+      if (mRes.collision.crashed) {
+        fc.disarm('crash');
+        armSw = false;
+        autopilot = false;
+        syncButtons();
+      }
 
-    acc -= DT;
-    n++;
-    stepCount++;
+      // Rekam CSV pada 10 Hz (setiap 200 langkah 2000 Hz)
+      if (stepCount % 200 === 0) {
+        csvRows.push([
+          mission.timeS.toFixed(2), x[1].toFixed(3), x[0].toFixed(3), (-x[2]).toFixed(3),
+          Math.hypot(x[3], x[4], x[5]).toFixed(2), pwr.V.toFixed(2), pwr.I.toFixed(2),
+          mahUsed.toFixed(1), x[IDX.soc].toFixed(4), cfg.mass.m.toFixed(3),
+          mission.score, mission.trips, mission.carried.length,
+          sticks.roll.toFixed(0), sticks.pitch.toFixed(0), sticks.yaw.toFixed(0), sticks.throttle.toFixed(0),
+        ]);
+      }
+
+      acc -= DT;
+      n++;
+      stepCount++;
+    }
+    if (n >= maxSub) acc = 0;
+
+    if (!resultShown && (mission.finished || (autopilot && pilot.phase === 'done'))) {
+      showResultModal(mission.summary());
+    }
+  } else {
+    acc = 0;
   }
-  if (n >= maxSub) acc = 0;
 
+  // Render scene & kamera
   const p = nedToThree(x.slice(IDX.p, IDX.p + 3));
   droneMesh.position.set(...p);
   droneMesh.quaternion.set(...quatThree(x.slice(IDX.q, IDX.q + 4)));
-  visuals.sync(mission, autopilot ? pilotOut?.path : null);
+  visuals.sync(mission, autopilot && settings.showPath ? pilotOut?.path : null);
 
   if (camIdx === 0) {
     cam.position.set(...p);
-    cam.quaternion.copy(droneMesh.quaternion); // FPV: tilt TBD (0)
+    cam.quaternion.copy(droneMesh.quaternion);
+    cam.rotateX((settings.camTiltDeg * Math.PI) / 180);
     cam.translateY(0.03);
   } else if (camIdx === 1) {
     const back = new THREE.Vector3(0, 0.7, 1.8).applyQuaternion(droneMesh.quaternion);
@@ -198,20 +481,58 @@ function frame(now) {
   }
   renderer.render(scene, cam);
 
+  // Perbarui OSD
   const pwr = powerState(x, cfg);
   const sum = mission.summary();
-  const pickStr = mission.pickupTimer > 0 ? ` PICK ${(mission.pickupTimer / mission.opts.tPickupS * 100).toFixed(0)}%` : '';
-  const dropStr = mission.dropTimer > 0 ? ` DROP ${(mission.dropTimer / mission.opts.tDropS * 100).toFixed(0)}%` : '';
-  document.getElementById('hud').textContent =
-    `MISI ${fmtTime(sum.timeS)} / 15:00   SKOR ${sum.score}   TRIP ${sum.trips}/${sum.maxTrips}   PESANAN ${sum.ordersCompleted}/${sum.ordersTotal}\n` +
-    `BAWA [${sum.carried.length}/${mission.opts.capacity}] ${sum.carried.join(', ') || '-'}${pickStr}${dropStr}\n` +
-    `UNLOCK bola:${sum.unlockedFoam} kubus:${sum.unlockedCube}   DRONE #${sum.activeDrone} (sisa ${sum.dronesLeft})   OVERFLY ${sum.wallOverflies}/3${sum.disqualified ? ' [DQ]' : ''}\n` +
-    `BATERAI ${pwr.V.toFixed(2)}V  ${pwr.I.toFixed(1)}A  ${mahUsed.toFixed(0)}mAh  SoC ${(x[IDX.soc] * 100).toFixed(0)}%   MASSA ${cfg.mass.m.toFixed(3)}kg\n` +
-    `ALT ${(-x[IDX.p + 2]).toFixed(2)}m   V ${Math.hypot(x[3], x[4], x[5]).toFixed(1)}m/s   THR ${sticks.throttle.toFixed(0)}   MODE ${autopilot ? 'PILOT VIRTUAL (Angle)' : MODES[mode]}   CAM ${CAMS[camIdx]}  ${simSpeed}x\n` +
-    `STATUS ${out?.armed ? 'ARMED' : 'disarmed'} (${out?.reason})${autopilot ? ' | ' + pilot.statusText : ''}   INPUT ${sticks.src}`;
+  $('hud-time').textContent = fmtTime(sum.timeS);
+  $('hud-score').textContent = String(sum.score);
+  $('hud-trip').textContent = `${sum.trips}/${sum.maxTrips}`;
+  $('hud-orders').textContent = `${sum.ordersCompleted}/${sum.ordersTotal}`;
+  $('hud-unlock').textContent = `bola ${sum.unlockedFoam} · kubus ${sum.unlockedCube}`;
+  $('hud-drone').textContent = `#${sum.activeDrone} (${sum.dronesLeft})`;
+  $('hud-overfly').textContent = `${sum.wallOverflies}/3${sum.disqualified ? ' DQ' : ''}`;
+  $('hud-viol').textContent = String(sum.violations);
+
+  $('hud-cargo').innerHTML = sum.carried.length
+    ? sum.carried.map((t) => `<span class="pill ${t}">${cargoLabels[t] ?? t}</span>`).join('')
+    : `<span class="pill empty">kosong (0/${mission.opts.capacity})</span>`;
+
+  const progWrap = $('hud-prog-wrap');
+  const progBar = $('hud-prog-bar');
+  if (mission.pickupTimer > 0) {
+    progWrap.classList.add('show');
+    progBar.style.background = '#22c55e';
+    progBar.style.width = `${Math.min(100, (mission.pickupTimer / mission.opts.tPickupS) * 100).toFixed(0)}%`;
+  } else if (mission.dropTimer > 0) {
+    progWrap.classList.add('show');
+    progBar.style.background = '#f59e0b';
+    progBar.style.width = `${Math.min(100, (mission.dropTimer / mission.opts.tDropS) * 100).toFixed(0)}%`;
+  } else {
+    progWrap.classList.remove('show');
+  }
+
+  const socPct = Math.max(0, Math.min(100, x[IDX.soc] * 100));
+  $('hud-bat-v').textContent = `${pwr.V.toFixed(2)}V · ${pwr.I.toFixed(1)}A`;
+  $('hud-bat-soc').textContent = `${socPct.toFixed(0)}% (${mahUsed.toFixed(0)}mAh)`;
+  const batBar = $('hud-bat-bar');
+  batBar.style.width = `${socPct.toFixed(1)}%`;
+  batBar.style.background = socPct > 40 ? '#22c55e' : socPct > 20 ? '#f59e0b' : '#ef4444';
+
+  $('hud-alt').textContent = `${(-x[IDX.p + 2]).toFixed(2)}m`;
+  $('hud-spd').textContent = `${Math.hypot(x[3], x[4], x[5]).toFixed(1)}m/s`;
+  $('hud-mass').textContent = `${cfg.mass.m.toFixed(3)}kg`;
+  $('hud-mode').textContent = autopilot ? 'auto-angle' : settings.manualMode;
+  $('hud-thr').textContent = sticks.throttle.toFixed(0);
+  $('hud-arm').textContent = out?.armed ? 'ARMED' : 'DISARM';
+  $('hud-arm').style.color = out?.armed ? '#22c55e' : '#94a3b8';
+  $('hud-pilot-status').textContent = autopilot
+    ? `🤖 ${pilot.statusText} (seed ${pilot.seed})`
+    : `🎮 Input: ${sticks.src}`;
+
+  updateStickDots(sticks);
 
   const lastEv = mission.events.slice(-5).map((e) => `[${fmtTime(e.t)}] ${e.type}: ${e.detail}`).join('\n');
-  document.getElementById('events').textContent = lastEv || '(belum ada kejadian misi)';
+  $('events').textContent = lastEv || '(belum ada kejadian misi)';
 
   requestAnimationFrame(frame);
 }
@@ -222,7 +543,7 @@ window.__sim = {
   get out() { return out; },
   get mission() { return mission; },
   get pilot() { return pilot; },
-  set autopilot(v) { autopilot = v; },
-  set simSpeed(v) { simSpeed = v; },
-  set camIdx(v) { camIdx = v; },
+  get settings() { return settings; },
+  set playing(v) { setPlaying(v); },
+  set autopilot(v) { autopilot = v; syncButtons(); },
 };

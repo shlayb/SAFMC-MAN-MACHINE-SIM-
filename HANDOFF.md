@@ -8,9 +8,9 @@
 - M3 selesai (sesi 014): `src/control` (rc, filters, pid, level, mixer, controller); T-03/T-04/T-05/T-07a/T-07b lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source 9.0.1 (tanpa SITL, keputusan sesi 015). Sebut "INAV control-law approximation", bukan "setara INAV".
 - M4 + M5 + M5.5 selesai tahap demo (sesi 016, 018):
   - `src/world` (tabrakan dinding/lantai, overfly, red line, lintasan payload M-08), `src/mission/engine.js` (aturan, unlock, trip, skor, pelanggaran, drone cadangan, ganti baterai, massa dinamis), `src/pilot` (A* + kurva halus + Pilot Virtual G-9 mode Angle mirip manusia berlabel estimasi).
-  - `web/`: arena 3D, visual semua payload, OSD lengkap, kamera FPV/chase/atas, Pilot Virtual toggle (`P`), kecepatan `1x/2x/4x`. Jalankan: `node serve.js` lalu buka `http://localhost:8080/web/index.html`.
+  - `web/`: Game UI lengkap (sesi 019: layar Start/Pause/Result, tombol Play/Pause/Reset/Speed `1x/2x/4x`, Settings Drawer 4 tab untuk Misi/Pilot/Drone/INAV+Kamera + cek live MTOW, live Dual Stick Visualizer, ekspor CSV K-03, visual payload & jalur cyan, kamera FPV/chase/atas). Jalankan: `node serve.js` lalu buka `http://localhost:8080/web/index.html`.
   - `npm test`: 33 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9).
-- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, ekspor CSV, impor `diff all`, Althold P2), filter gyro/Kalman/D-boost.
+- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`, Althold P2), filter gyro/Kalman/D-boost.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).

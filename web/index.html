@@ -2,27 +2,175 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<title>SAFMC 2027 Man-Machine FPV Simulator (M5 + Pilot Virtual)</title>
-<style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:11px/1.35 monospace}
-  #hud{position:fixed;left:8px;top:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:52vw;pointer-events:none;border-left:3px solid #38bdf8}
-  #help{position:fixed;right:8px;top:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:42vw}
-  #events{position:fixed;right:8px;bottom:8px;background:#000a;padding:6px 8px;white-space:pre-wrap;max-width:42vw;color:#cbd5e1}
-  #warn{position:fixed;left:8px;bottom:8px;background:#7a1f1fcc;padding:6px 8px;max-width:52vw}
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAFMC 2027 Man-Machine FPV Simulator</title>
+<link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 </head>
 <body>
-<div id="hud"></div>
-<div id="help">P: Pilot Virtual ON/OFF (G-9, mode Angle)
-Spasi: arm (SA)  K: kill (SB)  L: link loss
-Panah: roll/pitch  A/D: yaw  W/S: throttle
-F: pickup (tahan)  G: drop (tahan)
-B: ganti baterai (Launchpad)  N: drone cadangan
-M: mode acro/angle/horizon  C: kamera FPV/chase/atas
-1/2/4: kecepatan 1x/2x/4x  R: reset misi</div>
-<div id="events"></div>
-<div id="warn">DEMO: fisika SINTETIS (belum terkalibrasi M1.5), arena = koordinat estimasi, parameter pilot virtual = ESTIMASI, tinggi dinding/FOV/tilt TBD. Bukan data drone SAFMC.</div>
+
+<!-- Top Game Action Bar -->
+<div id="topbar">
+  <button id="btn-play" class="btn primary" title="Play / Pause (Esc)">▶ Play</button>
+  <button id="btn-reset" class="btn" title="Reset misi (R)">↺ Reset</button>
+  <div class="sep"></div>
+  <button id="btn-pilot" class="btn" title="Pilot Virtual otomatis (P)">🤖 Pilot Virtual: OFF</button>
+  <div class="sep"></div>
+  <div class="seg" id="seg-cam" title="Kamera (C)">
+    <button class="btn active" data-cam="0">FPV</button>
+    <button class="btn" data-cam="1">Chase</button>
+    <button class="btn" data-cam="2">Atas</button>
+  </div>
+  <div class="seg" id="seg-speed" title="Kecepatan simulasi (1/2/4)">
+    <button class="btn active" data-speed="1">1x</button>
+    <button class="btn" data-speed="2">2x</button>
+    <button class="btn" data-speed="4">4x</button>
+  </div>
+  <div class="sep"></div>
+  <button id="btn-settings" class="btn" title="Buka pengaturan">⚙ Settings</button>
+</div>
+
+<!-- Scoreboard (Top-Left) -->
+<div id="scoreboard">
+  <div class="score-grid">
+    <div class="stat-box"><div class="stat-lbl">Waktu</div><div class="stat-val" id="hud-time">00:00</div></div>
+    <div class="stat-box"><div class="stat-lbl">Skor</div><div class="stat-val accent" id="hud-score">0</div></div>
+    <div class="stat-box"><div class="stat-lbl">Trip</div><div class="stat-val" id="hud-trip">0/6</div></div>
+    <div class="stat-box"><div class="stat-lbl">Pesanan</div><div class="stat-val good" id="hud-orders">0/6</div></div>
+  </div>
+  <div class="hud-row">
+    <span>Unlock: <b id="hud-unlock">bola 0 · kubus 0</b></span>
+    <span>Drone <b id="hud-drone">#1 (3)</b></span>
+  </div>
+  <div class="hud-row">
+    <span>Overfly: <b id="hud-overfly">0/3</b></span>
+    <span>Pelanggaran: <b id="hud-viol">0</b></span>
+  </div>
+  <div class="cargo-pills" id="hud-cargo"><span class="pill empty">kosong (0/6)</span></div>
+  <div class="prog-wrap" id="hud-prog-wrap"><div class="prog-bar" id="hud-prog-bar"></div></div>
+</div>
+
+<!-- Telemetry + Live Stick Visualizer (Bottom-Left) -->
+<div id="telemetry">
+  <div class="osd-card">
+    <div class="bat-head">
+      <span id="hud-bat-v">25.20V · 0.5A</span>
+      <span id="hud-bat-soc">100% (0mAh)</span>
+    </div>
+    <div class="bat-track"><div class="bat-fill" id="hud-bat-bar"></div></div>
+    <div class="osd-grid">
+      <div><span>ALT</span><b id="hud-alt">0.00m</b></div>
+      <div><span>SPEED</span><b id="hud-spd">0.0m/s</b></div>
+      <div><span>MASSA</span><b id="hud-mass">0.800kg</b></div>
+      <div><span>MODE</span><b id="hud-mode">angle</b></div>
+      <div><span>THR</span><b id="hud-thr">1000</b></div>
+      <div><span>STATUS</span><b id="hud-arm">DISARM</b></div>
+    </div>
+    <div class="pilot-banner" id="hud-pilot-status">Input: keyboard</div>
+  </div>
+  <div class="sticks-card" title="Posisi stick PWM real-time (Mode 2: kiri Thr/Yaw, kanan Pitch/Roll)">
+    <div class="gimbal">
+      <div class="stick-dot" id="dot-left"></div>
+      <div class="gimbal-lbl">THR / YAW</div>
+    </div>
+    <div class="gimbal">
+      <div class="stick-dot" id="dot-right"></div>
+      <div class="gimbal-lbl">PIT / ROL</div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Actions & Event Log (Bottom-Right) -->
+<div id="right-bottom">
+  <div id="quick-actions">
+    <button id="btn-arm" class="btn" title="Arm / Disarm SA (Spasi)">Arm (SA)</button>
+    <button id="btn-kill" class="btn danger" title="Kill switch SB (K)">Kill (SB)</button>
+    <button id="btn-link" class="btn warn" title="Simulasi link loss DROP (L)">Link: OK</button>
+    <button id="btn-swap" class="btn" title="Ganti baterai di Launchpad (B)">🔋 Swap</button>
+    <button id="btn-drone" class="btn" title="Pindah drone cadangan (N)">🚁 Cadangan</button>
+    <button id="btn-csv" class="btn" title="Unduh log terbang CSV (K-03)">⬇ CSV</button>
+  </div>
+  <div id="events">(belum ada kejadian misi)</div>
+</div>
+
+<!-- Warning Footer -->
+<div id="warn-strip">
+  <span>⚠ DEMO: fisika SINTETIS (belum terkalibrasi M1.5), arena estimasi, pilot virtual estimasi, dinding/FOV/tilt TBD.</span>
+  <span>INAV 9.0.1 control-law approximation</span>
+</div>
+
+<!-- Settings Drawer -->
+<aside id="settings-drawer">
+  <div class="drawer-head">
+    <h2>⚙ Settings Simulator</h2>
+    <button id="btn-close-settings" class="btn">✕</button>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="misi">Misi</button>
+    <button class="tab-btn" data-tab="pilot">Pilot</button>
+    <button class="tab-btn" data-tab="drone">Drone</button>
+    <button class="tab-btn" data-tab="inav">INAV/Cam</button>
+  </div>
+  <div class="drawer-body" id="settings-body"></div>
+  <div class="drawer-foot">
+    <button id="btn-defaults" class="btn">Kembalikan Default</button>
+    <button id="btn-apply" class="btn primary">Terapkan &amp; Reset</button>
+  </div>
+</aside>
+
+<!-- Start / Pause Menu Overlay -->
+<div id="menu-overlay" class="overlay">
+  <div class="modal">
+    <div class="modal-kicker">SAFMC 2027 · Man-Machine Category</div>
+    <h1 id="menu-title">FPV Mission Simulator</h1>
+    <p id="menu-desc">Fisika 6-DOF (sintetis), kendali INAV 9.0.1 approximation, aturan &amp; skoring booklet v1.0, dan Pilot Virtual mirip manusia (G-9).</p>
+
+    <div class="mode-cards">
+      <button class="mode-card selected" id="pick-auto">
+        <b>🤖 Pilot Virtual (G-9)</b>
+        <span>Drone terbang sendiri lewat kendali INAV Angle dengan gerak mirip manusia.</span>
+      </button>
+      <button class="mode-card" id="pick-manual">
+        <b>🎮 Manual (TX16S / Keyboard)</b>
+        <span>Kendalikan sendiri dengan joystick USB TX16S atau keyboard.</span>
+      </button>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-head"><span>Kamera awal</span></div>
+      <div class="seg" id="menu-cam" style="width:100%">
+        <button class="btn" data-cam="0" style="flex:1;justify-content:center">FPV</button>
+        <button class="btn" data-cam="1" style="flex:1;justify-content:center">Chase</button>
+        <button class="btn active" data-cam="2" style="flex:1;justify-content:center">Atas (Arena)</button>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button id="btn-start-game" class="btn primary lg">▶ PLAY SIMULASI</button>
+      <button id="btn-menu-settings" class="btn lg">⚙ Settings</button>
+    </div>
+
+    <div class="keys-mini">
+      <b>Shortcut:</b> <code>P</code> Pilot Virtual · <code>C</code> Kamera · <code>1/2/4</code> Speed · <code>Esc</code> Pause<br>
+      <b>Manual:</b> <code>Spasi</code> Arm · <code>Panah/WASD</code> Terbang · <code>F</code> Pickup · <code>G</code> Drop · <code>K</code> Kill · <code>L</code> Link Loss
+    </div>
+  </div>
+</div>
+
+<!-- End Mission Result Overlay -->
+<div id="result-overlay" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-kicker" id="res-kicker">MISI SELESAI</div>
+    <h1 id="res-title">Ringkasan Penerbangan</h1>
+    <div class="result-grid" id="res-grid"></div>
+    <div class="modal-actions">
+      <button id="btn-res-replay" class="btn primary lg">↺ Main Lagi</button>
+      <button id="btn-res-csv" class="btn lg">⬇ Ekspor CSV</button>
+      <button id="btn-res-close" class="btn lg">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Panel Settings, HUD game, stick visualizer, start/pause/result modal, dan ekspor CSV (K-03).
+import { validateMTOW } from '../src/mission/engine.js';
+import { HUMAN_PILOT_ESTIMATE } from '../src/pilot/virtualPilot.js';
+
+export const BATTERY_PRESETS = {
+  synth_1500: { label: 'Sintetis 6S 1500mAh (default)', cellsSeries: 6, capacityAh: 1.5, rInt: 0.02, massDeltaKg: 0.0 },
+  est_1300: { label: 'Estimasi CNHL 6S 1300mAh (ringan)', cellsSeries: 6, capacityAh: 1.3, rInt: 0.024, massDeltaKg: -0.04 },
+  est_2000: { label: 'Estimasi CNHL 6S 2000mAh (sedang)', cellsSeries: 6, capacityAh: 2.0, rInt: 0.018, massDeltaKg: +0.08 },
+  est_5000: { label: 'Estimasi EVE 50PL 6S 5000mAh (berat)', cellsSeries: 6, capacityAh: 5.0, rInt: 0.035, massDeltaKg: +0.26 },
+};
+
+export function createDefaultSettings(controlCfg, missionCfg) {
+  return {
+    // Misi & Arena
+    capacity: missionCfg.capacity.payloads_per_trip.value ?? 6,
+    tPickupS: missionCfg.timing.t_pickup_s.value,
+    tDropS: missionCfg.timing.t_drop_s.value,
+    onePerAction: missionCfg.release.one_per_action.value,
+    orderPreset: 'balanced',
+    orderSeed: 42,
+    cleanInsideMargin: true,
+    wallHeightM: 2.0,
+
+    // Pilot Virtual (G-9)
+    pilotSeed: 1,
+    cruiseSpeedMps: HUMAN_PILOT_ESTIMATE.cruiseSpeedMps,
+    cornerSpeedMps: HUMAN_PILOT_ESTIMATE.cornerSpeedMps,
+    cruiseAltM: HUMAN_PILOT_ESTIMATE.cruiseAltM,
+    dropAltM: HUMAN_PILOT_ESTIMATE.dropAltM,
+    maxTiltCmdDeg: HUMAN_PILOT_ESTIMATE.maxTiltCmdDeg,
+    reactionDelayMs: Math.round(HUMAN_PILOT_ESTIMATE.reactionDelayS * 1000),
+    perceptionPosNoiseM: HUMAN_PILOT_ESTIMATE.perceptionPosNoiseM,
+    tremorUs: HUMAN_PILOT_ESTIMATE.tremorUs,
+    stickLpfHz: HUMAN_PILOT_ESTIMATE.stickLpfHz,
+    showPath: true,
+
+    // Drone, Baterai & Lingkungan (sintetis)
+    batteryPreset: 'synth_1500',
+    droneBaseMassKg: 0.80,
+    capacityAh: 1.5,
+    rInt: 0.02,
+    tauM: 0.03,
+    mountXcm: 0,
+    mountYcm: 0,
+    mountZcm: 6,
+    windE: 0,
+    windN: 0,
+
+    // Kendali INAV & Kamera
+    manualMode: 'angle',
+    rateRollPitch: controlCfg.rc.rate_roll_x10dps.value,
+    rateYaw: controlCfg.rc.rate_yaw_x10dps.value,
+    rcExpo: controlCfg.rc.rc_expo.value,
+    rcYawExpo: controlCfg.rc.rc_yaw_expo.value,
+    maxAngleDeg: controlCfg.angle_horizon.max_angle_deg.value,
+    mcPLevel: controlCfg.angle_horizon.mc_p_level.value,
+    fovDeg: 95,
+    camTiltDeg: 15,
+  };
+}
+
+const tagHtml = (kind, txt) => `<span class="tag ${kind}">${txt}</span>`;
+
+function rangeCtrl(id, label, tag, val, min, max, step, unit = '') {
+  return `
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span>${label}${tag ? tagHtml(tag[0], tag[1]) : ''}</span>
+        <span class="val" id="v-${id}">${val}${unit}</span>
+      </div>
+      <input type="range" id="s-${id}" data-key="${id}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${val}">
+    </div>`;
+}
+
+function checkCtrl(id, label, tag, checked) {
+  return `
+    <label class="ctrl-check">
+      <span>${label}${tag ? tagHtml(tag[0], tag[1]) : ''}</span>
+      <input type="checkbox" id="s-${id}" data-key="${id}" ${checked ? 'checked' : ''}>
+    </label>`;
+}
+
+function numCtrl(id, label, tag, val, min, max, step = 1) {
+  return `
+    <div class="ctrl">
+      <div class="ctrl-head"><span>${label}${tag ? tagHtml(tag[0], tag[1]) : ''}</span></div>
+      <input type="number" id="s-${id}" data-key="${id}" min="${min}" max="${max}" step="${step}" value="${val}">
+    </div>`;
+}
+
+function selectCtrl(id, label, tag, val, options) {
+  const opts = options.map(([k, lbl]) => `<option value="${k}" ${k === val ? 'selected' : ''}>${lbl}</option>`).join('');
+  return `
+    <div class="ctrl">
+      <div class="ctrl-head"><span>${label}${tag ? tagHtml(tag[0], tag[1]) : ''}</span></div>
+      <select id="s-${id}" data-key="${id}">${opts}</select>
+    </div>`;
+}
+
+export function buildSettingsUI(container, draft, onLiveChange) {
+  container.innerHTML = `
+    <div class="tab-pane active" data-pane="misi">
+      <div class="sec-title">Payload &amp; Timer</div>
+      ${rangeCtrl('capacity', 'Kapasitas angkut', ['est', 'TBD'], draft.capacity, 1, 6, 1, ' item')}
+      ${rangeCtrl('tPickupS', 'Waktu pickup (t_pickup)', ['est', 'estimasi'], draft.tPickupS, 0.5, 10, 0.5, ' s')}
+      ${rangeCtrl('tDropS', 'Waktu drop (t_drop)', ['est', 'estimasi'], draft.tDropS, 0.2, 5, 0.2, ' s')}
+      ${checkCtrl('onePerAction', 'Lepas 1 per aksi (one_per_action)', ['atr', 'v1.0 OFF'], draft.onePerAction)}
+      ${checkCtrl('cleanInsideMargin', 'Masuk bersih zona (radius di dalam)', ['est', 'Q&A TBD'], draft.cleanInsideMargin)}
+
+      <div class="sec-title">Pesanan Serving Counter (M-07)</div>
+      ${selectCtrl('orderPreset', 'Preset pesanan', ['est', 'TBD'], draft.orderPreset, [
+        ['balanced', 'Seimbang (tiap counter: 1 bola + 1 kubus)'],
+        ['random', 'Acak deterministik (ber-seed)'],
+      ])}
+      ${numCtrl('orderSeed', 'Seed pesanan acak', null, draft.orderSeed, 1, 99999)}
+
+      <div class="sec-title">Geometri Arena</div>
+      ${rangeCtrl('wallHeightM', 'Tinggi dinding (overfly)', ['est', 'TBD'], draft.wallHeightM, 1.0, 4.0, 0.1, ' m')}
+    </div>
+
+    <div class="tab-pane" data-pane="pilot">
+      <div class="sec-title">Gaya Terbang Pilot Virtual (G-9)</div>
+      ${numCtrl('pilotSeed', 'Seed variasi run', ['est', 'deterministik'], draft.pilotSeed, 1, 99999)}
+      ${rangeCtrl('cruiseSpeedMps', 'Kecepatan jelajah', ['est', 'estimasi'], draft.cruiseSpeedMps, 1.0, 6.0, 0.1, ' m/s')}
+      ${rangeCtrl('cornerSpeedMps', 'Kecepatan tikungan', ['est', 'estimasi'], draft.cornerSpeedMps, 0.5, 3.0, 0.1, ' m/s')}
+      ${rangeCtrl('cruiseAltM', 'Ketinggian jelajah', ['est', 'estimasi'], draft.cruiseAltM, 0.5, 2.2, 0.05, ' m')}
+      ${rangeCtrl('dropAltM', 'Ketinggian lepas (G-5)', ['est', 'estimasi'], draft.dropAltM, 0.2, 1.5, 0.05, ' m')}
+      ${rangeCtrl('maxTiltCmdDeg', 'Sudut miring maks', ['est', 'estimasi'], draft.maxTiltCmdDeg, 10, 40, 1, '°')}
+
+      <div class="sec-title">Sifat Manusia (Estimasi)</div>
+      ${rangeCtrl('reactionDelayMs', 'Tunda reaksi visual-motorik', ['est', 'estimasi'], draft.reactionDelayMs, 0, 280, 10, ' ms')}
+      ${rangeCtrl('perceptionPosNoiseM', 'Noise persepsi posisi FPV', ['est', 'estimasi'], draft.perceptionPosNoiseM, 0, 0.20, 0.01, ' m')}
+      ${rangeCtrl('tremorUs', 'Tremor jempol', ['est', 'estimasi'], draft.tremorUs, 0, 25, 1, ' us')}
+      ${rangeCtrl('stickLpfHz', 'Bandwidth jempol (LPF)', ['est', 'estimasi'], draft.stickLpfHz, 2, 20, 0.5, ' Hz')}
+      ${checkCtrl('showPath', 'Tampilkan garis jalur cyan', null, draft.showPath)}
+    </div>
+
+    <div class="tab-pane" data-pane="drone">
+      <div class="sec-title">Baterai &amp; Massa (Sintetis sampai M1.5)</div>
+      ${selectCtrl('batteryPreset', 'Preset baterai', ['sin', 'sintetis'], draft.batteryPreset,
+        Object.entries(BATTERY_PRESETS).map(([k, v]) => [k, v.label])
+      )}
+      ${rangeCtrl('droneBaseMassKg', 'Massa drone + baterai', ['sin', 'sintetis'], draft.droneBaseMassKg, 0.4, 2.0, 0.02, ' kg')}
+      <div class="mtow-box ok" id="mtow-preview"></div>
+      ${rangeCtrl('capacityAh', 'Kapasitas baterai', ['sin', 'sintetis'], draft.capacityAh, 0.8, 6.0, 0.1, ' Ah')}
+      ${rangeCtrl('rInt', 'Resistansi dalam (R_int)', ['sin', 'sintetis'], draft.rInt, 0.005, 0.08, 0.002, ' Ω')}
+      ${rangeCtrl('tauM', 'Respons motor (tau_m)', ['sin', 'sintetis'], draft.tauM, 0.01, 0.08, 0.005, ' s')}
+
+      <div class="sec-title">Posisi Carrier / CG (G-4, FRD)</div>
+      ${rangeCtrl('mountXcm', 'Offset X (depan +)', ['est', 'TBD'], draft.mountXcm, -10, 10, 0.5, ' cm')}
+      ${rangeCtrl('mountYcm', 'Offset Y (kanan +)', ['est', 'TBD'], draft.mountYcm, -10, 10, 0.5, ' cm')}
+      ${rangeCtrl('mountZcm', 'Offset Z (bawah +)', ['est', 'TBD'], draft.mountZcm, -5, 15, 0.5, ' cm')}
+
+      <div class="sec-title">Angin Arena</div>
+      ${rangeCtrl('windE', 'Angin Timur (+X)', ['est', 'sim'], draft.windE, -4, 4, 0.2, ' m/s')}
+      ${rangeCtrl('windN', 'Angin Utara (+Y)', ['est', 'sim'], draft.windN, -4, 4, 0.2, ' m/s')}
+    </div>
+
+    <div class="tab-pane" data-pane="inav">
+      <div class="sec-title">Kendali INAV 9.0.1</div>
+      ${selectCtrl('manualMode', 'Mode terbang manual', ['inav', 'INAV'], draft.manualMode, [
+        ['acro', 'Acro (rate)'],
+        ['angle', 'Angle (self-level)'],
+        ['horizon', 'Horizon (campuran)'],
+      ])}
+      ${rangeCtrl('rateRollPitch', 'Rate Roll &amp; Pitch (x10 dps)', ['inav', 'diff=70'], draft.rateRollPitch, 20, 100, 2, '0 dps')}
+      ${rangeCtrl('rateYaw', 'Rate Yaw (x10 dps)', ['inav', 'diff=60'], draft.rateYaw, 20, 100, 2, '0 dps')}
+      ${rangeCtrl('rcExpo', 'RC Expo Roll/Pitch', ['inav', 'diff=80'], draft.rcExpo, 0, 100, 2, '')}
+      ${rangeCtrl('rcYawExpo', 'RC Expo Yaw', ['inav', 'diff=80'], draft.rcYawExpo, 0, 100, 2, '')}
+      ${rangeCtrl('maxAngleDeg', 'Sudut maks Angle', ['inav', 'def=45'], draft.maxAngleDeg, 15, 70, 1, '°')}
+      ${rangeCtrl('mcPLevel', 'Level P (mc_p_level)', ['inav', 'def=20'], draft.mcPLevel, 5, 60, 1, '')}
+
+      <div class="sec-title">Kamera FPV (Live)</div>
+      ${rangeCtrl('fovDeg', 'FOV Kamera FPV', ['est', 'TBD'], draft.fovDeg, 60, 140, 1, '°')}
+      ${rangeCtrl('camTiltDeg', 'Camera Tilt (atas +)', ['est', 'TBD'], draft.camTiltDeg, 0, 45, 1, '°')}
+    </div>
+  `;
+
+  const updateMtow = () => {
+    const worstPayloadKg = draft.capacity * 0.085; // beban terberat = beanbag 85 g
+    const res = validateMTOW(draft.droneBaseMassKg, 0, 0, worstPayloadKg, 2.5);
+    const el = container.querySelector('#mtow-preview');
+    if (!el) return;
+    el.className = `mtow-box ${res.ok ? 'ok' : 'over'}`;
+    el.textContent = `MTOW penuh (${draft.capacity}x85g): ${res.totalKg.toFixed(3)} / 2.500 kg ${res.ok ? '✓ AMAN' : '✗ MELEBIHI BATAS'}`;
+  };
+  updateMtow();
+
+  // Wire semua input
+  container.querySelectorAll('input, select').forEach((el) => {
+    const key = el.dataset.key;
+    if (!key) return;
+    const handler = () => {
+      if (el.type === 'checkbox') {
+        draft[key] = el.checked;
+      } else if (el.type === 'range' || el.type === 'number') {
+        draft[key] = Number(el.value);
+        const vEl = container.querySelector(`#v-${key}`);
+        if (vEl) vEl.textContent = `${draft[key]}${el.dataset.unit ?? ''}`;
+      } else {
+        draft[key] = el.value;
+        if (key === 'batteryPreset') {
+          const pr = BATTERY_PRESETS[draft.batteryPreset];
+          if (pr) {
+            draft.capacityAh = pr.capacityAh;
+            draft.rInt = pr.rInt;
+            draft.droneBaseMassKg = Number((0.80 + pr.massDeltaKg).toFixed(2));
+            for (const k of ['capacityAh', 'rInt', 'droneBaseMassKg']) {
+              const inp = container.querySelector(`#s-${k}`);
+              const vEl = container.querySelector(`#v-${k}`);
+              if (inp) inp.value = draft[k];
+              if (vEl) vEl.textContent = `${draft[k]}${inp.dataset.unit ?? ''}`;
+            }
+          }
+        }
+      }
+      updateMtow();
+      onLiveChange?.(key, draft);
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
+  });
+}
+
+export function updateStickDots(sticks) {
+  const pct = (us) => `${Math.max(6, Math.min(94, ((us - 1000) / 1000) * 100))}%`;
+  const pctInv = (us) => `${Math.max(6, Math.min(94, (1 - (us - 1000) / 1000) * 100))}%`;
+  const dl = document.getElementById('dot-left');
+  const dr = document.getElementById('dot-right');
+  if (dl && sticks) {
+    dl.style.left = pct(sticks.yaw);
+    dl.style.top = pctInv(sticks.throttle);
+  }
+  if (dr && sticks) {
+    dr.style.left = pct(sticks.roll);
+    dr.style.top = pctInv(sticks.pitch);
+  }
+}
+
+export function downloadFlightCsv(rows) {
+  const header = 't_s,x_m,y_m,alt_m,speed_mps,V,I_A,mAh,soc,mass_kg,score,trips,carried,roll_us,pitch_us,yaw_us,thr_us\n';
+  const body = rows.map((r) => r.join(',')).join('\n');
+  const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `safmc-flight-log-${Date.now()}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
