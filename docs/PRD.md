@@ -284,7 +284,7 @@ M2 boleh dibangun dengan nilai estimasi, tetapi hasil perbandingan baterai/prop 
 M3 selesai juga mensyaratkan E-01 sampai E-04; M5 mencakup M-08.
 
 ## 12. Lisensi dan referensi
-- INAV GPL-3.0. Rencana meniru algoritmanya; keputusan lisensi repo TBD (disarankan GPL-3.0).
+- INAV GPL-3.0. Rencana meniru algoritmanya. **[Keputusan 2026-12-05]** repo berlisensi GPL-3.0 (file `LICENSE`, SPDX `GPL-3.0-only`).
 - INAV: https://github.com/iNavFlight/inav
 - RotorPy: https://arxiv.org/abs/2306.04485
 - NeuroBEM: https://arxiv.org/abs/2106.08015
@@ -311,4 +311,4 @@ M3 selesai juga mensyaratkan E-01 sampai E-04; M5 mencakup M-08.
 3. Tipe prop yang dibandingkan.
 4. Berat komponen dan data baterai.
 5. Susunan sel EVE 50PL (diasumsikan 6S1P, belum dikonfirmasi).
-6. Versi INAV yang dipakai, `diff all`, dan keputusan lisensi (INAV GPL-3.0). Firmware: INAV [Keputusan].
+6. Versi INAV drone: 9.0.1 (`docs/inav-diff-all-9.0.1.txt`); commit acuan uji kesetaraan masih master c032abc (10.0.0), perlu diputuskan apakah diganti ke 9.0.1. Lisensi: GPL-3.0 [Keputusan]. Firmware: INAV [Keputusan].
