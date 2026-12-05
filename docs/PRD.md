@@ -266,7 +266,7 @@ Target 15% berlaku hanya dengan massa, baterai, SoC awal, dan manuver yang sama;
 | M1 | Data JSON dan arena asumsi | tiap nilai berlabel sumber |
 | M1.5 | Kalibrasi: thrust stand (RPM, thrust, torsi, arus vs throttle dan tegangan; respons RPM), discharge baterai (OCV-SoC, R_int), massa/CG/inersia, uji jatuh payload | data tercatat dengan kondisi uji |
 | M2 | Fisika | T-01, T-02, T-06 |
-| M3 | Kendali INAV Acro/Angle | T-03, T-04, T-05, T-07 |
+| M3 | Kendali INAV Acro/Angle | T-03, T-04, T-05, T-07a, T-07b |
 | M4 | Arena 3D, FPV, TX16S | bisa diterbangkan |
 | M5 | Misi dan skor | T-08, satu misi penuh |
 | M6 | Horizon, Althold, impor diff, perbandingan | fitur P1/P2 |
