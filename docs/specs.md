@@ -2,7 +2,7 @@
 | Komponen | Pilihan | Data yang masih TBD |
 |---|---|---|
 | Frame | TBS Source One V6 | varian 5 inch; wheelbase, berat TBD |
-| FC/ESC | SpeedyBee F405 V4 stack 55A | berat, firmware |
+| FC/ESC | SpeedyBee F405 V4 stack 55A | berat; firmware INAV (versi TBD) |
 | Motor | F60 Pro 1950KV (4x) | berat, resistansi, tabel thrust |
 | Propeller | 5 inch, beberapa opsi di kisaran seri 51xx | tipe persis, jumlah blade, berat, data thrust |
 | Video | DJI O4 Air Unit Lite (digital) | FOV, tilt, berat, latensi |

@@ -17,4 +17,4 @@
 6. Baterai: V = OCV(SoC) - I*R_int; membatasi w maksimum. (usulan sendiri, bukan dari sumber di atas)
 7. Time step tetap >= 500 Hz, RK4 (RotorPy memakai RK45 adaptif).
 8. Blade flapping, ground effect, propwash: tahap lanjut.
-9. Kontrol: PID rate gaya Betaflight tiruan, bukan firmware asli.
+9. Kontrol: Kendali mengacu INAV (lihat control-inav.md), bukan firmware asli.

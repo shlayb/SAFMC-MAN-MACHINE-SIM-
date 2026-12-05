@@ -12,7 +12,7 @@ Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori
 
 ### Bukan tujuan (versi 1)
 - Simulasi mekanisme payload secara fisik.
-- SITL Betaflight/firmware asli.
+- SITL firmware asli (INAV).
 - Otonomi, multiplayer, aerodinamika CFD.
 - Bukti flightworthiness untuk video lomba. **[Aturan]** simulasi tidak boleh dipakai untuk itu.
 
@@ -49,10 +49,10 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 | ID | Kebutuhan | Prioritas |
 |---|---|---|
 | C-01 | TX16S via USB joystick (Gamepad API), kalibrasi dan mapping | P0 |
-| C-02 | Mode Acro dan Angle, rates dan expo bisa diatur | P0 |
+| C-02 | Mode Acro, Angle, Horizon meniru INAV; rates, expo, PID bisa diatur | P0 |
 | C-03 | Arm/disarm dan kill switch yang langsung mematikan motor | P0 |
 | C-04 | Keyboard sebagai cadangan | P1 |
-| C-05 | Altitude hold [Usulan] | P2 |
+| C-05 | Altitude hold gaya INAV (NAV ALTHOLD) [Usulan] | P2 |
 | C-06 | Simulasi link loss: motor berhenti | P1 |
 
 ### 5.3 Tampilan
@@ -149,4 +149,4 @@ MVP = semua P0.
 3. Tipe prop yang dibandingkan.
 4. Berat komponen dan data baterai.
 5. Susunan sel EVE 50PL (diasumsikan 6S1P, belum dikonfirmasi).
-6. Firmware acuan rates (mis. Betaflight).
+6. Versi INAV yang dipakai, `diff all`, dan keputusan lisensi (INAV GPL-3.0). Firmware: INAV [Keputusan].
