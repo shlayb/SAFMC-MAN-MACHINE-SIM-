@@ -19,11 +19,12 @@
 
 ## Langkah berikutnya
 1. Konfirmasi acuan INAV 9.0.1 (dipakai sebagai default sesi 012). Arm = SA, kill = SB (diputuskan).
-2. M3 lanjut: baca pid.c (rate PID, FF/CD, iterm relax, Angle/Horizon) dan fc/rc_controls (rate curve, throttle); cek tanda pitch mixer lewat hitung tangan; tulis src/control satu modul per sesi (mulai stick -> rate target, uji E-01). Detail di progress/012.
+2. M3 lanjut: src/control/rc.js selesai (stick -> rate/angle, E-01 parsial hitung tangan). Berikutnya satu modul per sesi: rate PID + filter (pid.c), mixer + saturasi, Angle/Horizon, arm/kill. Detail di progress/013.
 3. Review data/arena.json terhadap layout tim.
 4. Konfirmasi arti "6 payload" dan t_pickup/t_drop (estimasi 5 s / 2 s).
 5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai, tipe prop, susunan sel EVE 50PL.
 6. Fisika tertunda: pemuat data JSON, batas arus ESC, kontak lantai, f(J_adv).
 7. Konfirmasi booklet v2.0. Format pesanan serving counter, tinggi dinding, letak net: TBD.
+
 
 
