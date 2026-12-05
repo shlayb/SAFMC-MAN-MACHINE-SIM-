@@ -5,7 +5,7 @@
 ## Langkah berikutnya
 - Minta versi INAV + `diff all`; putuskan lisensi (docs/control-inav.md).
 - Review docs/physics-references.md; fisika belum dikoding.
-0. Review docs/PRD.md (v0.1).
+0. Review docs/PRD.md (v1.0).
 1. Susun koordinat arena (asumsi) di docs/arena.md.
 2. Kumpulkan data TBD di docs/specs.md (berat, thrust test, pitch, baterai).
 3. Konfirmasi arti "6 payload" dan nilai t_pickup/t_drop.
