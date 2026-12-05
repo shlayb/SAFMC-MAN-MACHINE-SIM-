@@ -9,4 +9,4 @@
 - [x] 4. Kontrol, mode terbang, kamera FPV (keyboard + gamepad TBD map)
 - [x] 5. M5 Payload pickup/drop, lintasan M-08, aturan, pelanggaran, skoring T-08 (sesi 018)
 - [x] 5.5 Pilot virtual (G-9): stick otomatis mirip manusia mode Angle, lintas arena & cetak skor tanpa crash/overfly (sesi 018; mode Acro & kalibrasi log manusia menyusul)
-- [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5), perbandingan baterai/prop, ekspor CSV, impor diff INAV, Althold
+- [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

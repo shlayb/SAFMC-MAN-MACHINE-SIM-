@@ -9,6 +9,13 @@ import { nedToArena } from '../world/arena.js';
 import { makeRng } from '../mission/engine.js';
 import { ArenaPlanner } from './planner.js';
 
+export const MISSION_STRATEGIES = {
+  green_first: 'Ice Cream dulu -> Oven (batch warna tunggal)',
+  red_first: 'Oven dulu -> Ice Cream (batch warna tunggal)',
+  mixed_ice_first: 'Campur 50/50 per trip (Ice Cream -> Oven)',
+  mixed_oven_first: 'Campur 50/50 per trip (Oven -> Ice Cream)',
+};
+
 export const HUMAN_PILOT_ESTIMATE = {
   // Semua nilai di bawah adalah ESTIMASI (belum dikalibrasi dengan log terbang manusia)
   reactionDelayS: 0.12,       // tunda reaksi visual-motorik ~120 ms (rentang manusia 100-250 ms)
@@ -68,6 +75,9 @@ export class VirtualPilot {
     this.planner = new ArenaPlanner(arena, { clearanceM: opts.clearanceM ?? 0.72 });
     this.params = { ...HUMAN_PILOT_ESTIMATE, ...(opts.human ?? {}) };
     this.seed = opts.seed ?? 1;
+    this.strategy = opts.strategy ?? 'green_first';
+    this.allowBatterySwap = opts.allowBatterySwap ?? true;
+    this.tSwapS = opts.tSwapS ?? 15.0; // estimasi waktu ganti baterai di Launchpad (S-05)
     this.altMode = opts.altMode ?? 'off'; // 'off' | 'althold' | 'surface'
     this.maxTerrainFollowAltM = (controlCfg.althold?.max_terrain_follow_alt_cm?.value ?? 100) / 100;
     this.altholdDeadband = controlCfg.althold?.alt_hold_deadband?.value ?? 50;
@@ -115,20 +125,33 @@ export class VirtualPilot {
     this.pathIdx = 0;
     this.holdTimer = 0;
     this.waitSettleTimer = 0;
+    this.swapTimer = 0;
     this.statusText = 'menyiapkan arming';
   }
 
-  /** Pilih tugas berikutnya berdasarkan status MissionEngine (G-1 strategi otomatis). */
+  /** Pilih tugas berikutnya berdasarkan strategi & status MissionEngine (G-1). */
   chooseNextTask(mission, droneXY) {
     const zoneById = (id) => this.arena.zones.find((z) => z.id === id);
     const carriedCount = (type) => mission.carried.filter((p) => p.type === type).length;
     const totalNeeded = (type) =>
       mission.orders.reduce((s, o) => s + Math.max(0, o.needs[type] - o.delivered[type]), 0);
+    const nearestServing = (type) => {
+      const cands = mission.orders
+        .filter((o) => o.delivered[type] < o.needs[type])
+        .map((o) => ({ order: o, zone: zoneById(o.zone) }));
+      if (!cands.length) return null;
+      cands.sort((a, b) =>
+        Math.hypot(a.zone.center[0] - droneXY[0], a.zone.center[1] - droneXY[1]) -
+        Math.hypot(b.zone.center[0] - droneXY[0], b.zone.center[1] - droneXY[1])
+      );
+      return cands[0];
+    };
 
     // 1. Jika semua pesanan selesai -> pulang ke Launchpad
     if (mission.allOrdersCompleted() && mission.carried.length === 0) {
       return {
         kind: 'return_home',
+        forSwap: false,
         targetXY: [...this.arena.launchpad_start.pos],
         altM: 0.4,
         label: 'misi selesai -> pulang Launchpad',
@@ -140,113 +163,128 @@ export class VirtualPilot {
     const redStillNeeded = Math.max(0, totalNeeded('cube_beanbag') - mission.availableUnlockedToTake('cube_beanbag') - carriedCount('cube_beanbag') - carriedCount('red_beanbag'));
     const fieldGreen = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'green_beanbag').length;
     const fieldRed = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'red_beanbag').length;
+    const wantGreen = greenStillNeeded > 0 && fieldGreen > 0;
+    const wantRed = redStillNeeded > 0 && fieldRed > 0;
 
-    // 1b. Jika masih berada di sisi pantry/launchpad (y < 5), penuhi kapasitas beanbag dulu sebelum keluar red line
-    if (droneXY[1] < 5 && mission.trips < mission.maxTrips && freeSlots > 0) {
-      if (greenStillNeeded > 0 && fieldGreen > 0) {
-        const z = zoneById('pickup_pantry');
-        return {
-          kind: 'pickup',
-          zoneId: z.id,
-          targetXY: [...z.center],
-          altM: this.params.pickupAltM,
-          payloadType: 'green_beanbag',
-          count: 1,
-          label: 'ambil green_beanbag di Pantry',
-        };
+    // Pilih warna beanbag di pantry sesuai strategi
+    const pickPantryType = () => {
+      if (!wantGreen && !wantRed) return null;
+      if (wantGreen && !wantRed) return 'green_beanbag';
+      if (wantRed && !wantGreen) return 'red_beanbag';
+      if (this.strategy === 'red_first') return 'red_beanbag';
+      if (this.strategy === 'mixed_ice_first') {
+        return carriedCount('green_beanbag') <= carriedCount('red_beanbag') ? 'green_beanbag' : 'red_beanbag';
       }
-      if (redStillNeeded > 0 && fieldRed > 0) {
+      if (this.strategy === 'mixed_oven_first') {
+        return carriedCount('red_beanbag') <= carriedCount('green_beanbag') ? 'red_beanbag' : 'green_beanbag';
+      }
+      return 'green_beanbag'; // green_first
+    };
+
+    // 1b. Jika masih di sisi pantry/launchpad (y < 5), penuhi kapasitas beanbag dulu sebelum keluar red line
+    if (droneXY[1] < 5 && mission.trips < mission.maxTrips && freeSlots > 0) {
+      const pType = pickPantryType();
+      if (pType) {
         const z = zoneById('pickup_pantry');
         return {
           kind: 'pickup',
           zoneId: z.id,
           targetXY: [...z.center],
           altM: this.params.pickupAltM,
-          payloadType: 'red_beanbag',
+          payloadType: pType,
           count: 1,
-          label: 'ambil red_beanbag di Pantry',
+          label: `ambil ${pType} di Pantry`,
         };
       }
     }
 
-    // 2. Jika membawa foam_ball atau cube_beanbag -> antar ke serving counter yang butuh
-    for (const type of ['foam_ball', 'cube_beanbag']) {
+    // 2. Jika membawa foam_ball atau cube_beanbag -> antar ke serving counter terdekat yang butuh
+    const serveOrder = this.strategy === 'red_first' || this.strategy === 'mixed_oven_first'
+      ? ['cube_beanbag', 'foam_ball']
+      : ['foam_ball', 'cube_beanbag'];
+    for (const type of serveOrder) {
       if (carriedCount(type) > 0) {
-        const order = mission.orders.find((o) => o.delivered[type] < o.needs[type]);
-        if (order) {
-          const z = zoneById(order.zone);
+        const hit = nearestServing(type);
+        if (hit) {
           return {
             kind: 'drop',
-            zoneId: z.id,
-            targetXY: [...z.center],
+            zoneId: hit.zone.id,
+            targetXY: [...hit.zone.center],
             altM: this.params.dropAltM,
             payloadType: type,
-            count: Math.min(carriedCount(type), order.needs[type] - order.delivered[type]),
-            label: `antar ${type} -> ${z.id}`,
+            count: Math.min(carriedCount(type), hit.order.needs[type] - hit.order.delivered[type]),
+            label: `antar ${type} -> ${hit.zone.id}`,
           };
         }
       }
     }
 
-    // 3. Jika membawa green_beanbag -> antar ke drop_ice_cream_maker
-    if (carriedCount('green_beanbag') > 0) {
-      const z = zoneById('drop_ice_cream_maker');
-      return {
-        kind: 'drop',
-        zoneId: z.id,
-        targetXY: [...z.center],
-        altM: this.params.dropAltM,
-        payloadType: 'green_beanbag',
-        count: carriedCount('green_beanbag'),
-        label: 'antar green_beanbag -> Ice Cream Maker',
-      };
-    }
+    // 3. Jalur Ice Cream vs Oven sesuai urutan strategi
+    const checkIceCream = () => {
+      if (carriedCount('green_beanbag') > 0) {
+        const z = zoneById('drop_ice_cream_maker');
+        return {
+          kind: 'drop',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.dropAltM,
+          payloadType: 'green_beanbag',
+          count: carriedCount('green_beanbag'),
+          label: 'antar green_beanbag -> Ice Cream Maker',
+        };
+      }
+      const availFoam = mission.availableUnlockedToTake('foam_ball');
+      const needFoam = Math.max(0, totalNeeded('foam_ball') - carriedCount('foam_ball'));
+      if (availFoam > 0 && needFoam > 0 && freeSlots > 0) {
+        const z = zoneById('pickup_ice_cream_maker');
+        return {
+          kind: 'pickup',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.pickupAltM,
+          payloadType: 'foam_ball',
+          count: Math.min(availFoam, needFoam, freeSlots),
+          label: 'ambil foam_ball di Ice Cream Maker',
+        };
+      }
+      return null;
+    };
 
-    // 4. Jika ada foam_ball yang sudah terbuka dan kapasitas masih ada -> ambil di pickup_ice_cream_maker
-    const availFoam = mission.availableUnlockedToTake('foam_ball');
-    const needFoam = Math.max(0, totalNeeded('foam_ball') - carriedCount('foam_ball'));
-    if (availFoam > 0 && needFoam > 0 && freeSlots > 0) {
-      const z = zoneById('pickup_ice_cream_maker');
-      return {
-        kind: 'pickup',
-        zoneId: z.id,
-        targetXY: [...z.center],
-        altM: this.params.pickupAltM,
-        payloadType: 'foam_ball',
-        count: Math.min(availFoam, needFoam, freeSlots),
-        label: 'ambil foam_ball di Ice Cream Maker',
-      };
-    }
+    const checkOven = () => {
+      if (carriedCount('red_beanbag') > 0) {
+        const z = zoneById('drop_oven');
+        return {
+          kind: 'drop',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.dropAltM,
+          payloadType: 'red_beanbag',
+          count: carriedCount('red_beanbag'),
+          label: 'antar red_beanbag -> Oven',
+        };
+      }
+      const availCube = mission.availableUnlockedToTake('cube_beanbag');
+      const needCube = Math.max(0, totalNeeded('cube_beanbag') - carriedCount('cube_beanbag'));
+      if (availCube > 0 && needCube > 0 && freeSlots > 0) {
+        const z = zoneById('pickup_oven');
+        return {
+          kind: 'pickup',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.pickupAltM,
+          payloadType: 'cube_beanbag',
+          count: Math.min(availCube, needCube, freeSlots),
+          label: 'ambil cube_beanbag di Oven',
+        };
+      }
+      return null;
+    };
 
-    // 5. Jika membawa red_beanbag -> antar ke drop_oven
-    if (carriedCount('red_beanbag') > 0) {
-      const z = zoneById('drop_oven');
-      return {
-        kind: 'drop',
-        zoneId: z.id,
-        targetXY: [...z.center],
-        altM: this.params.dropAltM,
-        payloadType: 'red_beanbag',
-        count: carriedCount('red_beanbag'),
-        label: 'antar red_beanbag -> Oven',
-      };
-    }
-
-    // 6. Jika ada cube_beanbag yang sudah terbuka -> ambil di pickup_oven
-    const availCube = mission.availableUnlockedToTake('cube_beanbag');
-    const needCube = Math.max(0, totalNeeded('cube_beanbag') - carriedCount('cube_beanbag'));
-    if (availCube > 0 && needCube > 0 && freeSlots > 0) {
-      const z = zoneById('pickup_oven');
-      return {
-        kind: 'pickup',
-        zoneId: z.id,
-        targetXY: [...z.center],
-        altM: this.params.pickupAltM,
-        payloadType: 'cube_beanbag',
-        count: Math.min(availCube, needCube, freeSlots),
-        label: 'ambil cube_beanbag di Oven',
-      };
-    }
+    const ovenFirst = this.strategy === 'red_first' || this.strategy === 'mixed_oven_first';
+    const legA = ovenFirst ? checkOven() : checkIceCream();
+    if (legA) return legA;
+    const legB = ovenFirst ? checkIceCream() : checkOven();
+    if (legB) return legB;
 
     // 7. Jika ada payload yang masih melayang/belum berhenti -> tunggu sebentar di tempat
     if (mission.dropped.some((p) => !p.resting)) {
@@ -259,23 +297,26 @@ export class VirtualPilot {
     }
 
     // 8. Kembali ke pantry untuk mengambil beanbag berikutnya (jika trip < maxTrips)
-    if (mission.trips < mission.maxTrips && freeSlots > 0 && ((greenStillNeeded > 0 && fieldGreen > 0) || (redStillNeeded > 0 && fieldRed > 0))) {
-      const pickType = greenStillNeeded > 0 && fieldGreen > 0 ? 'green_beanbag' : 'red_beanbag';
-      const z = zoneById('pickup_pantry');
-      return {
-        kind: 'pickup',
-        zoneId: z.id,
-        targetXY: [...z.center],
-        altM: this.params.pickupAltM,
-        payloadType: pickType,
-        count: 1,
-        label: `ambil ${pickType} di Pantry`,
-      };
+    if (mission.trips < mission.maxTrips && freeSlots > 0) {
+      const pType = pickPantryType();
+      if (pType) {
+        const z = zoneById('pickup_pantry');
+        return {
+          kind: 'pickup',
+          zoneId: z.id,
+          targetXY: [...z.center],
+          altM: this.params.pickupAltM,
+          payloadType: pType,
+          count: 1,
+          label: `ambil ${pType} di Pantry`,
+        };
+      }
     }
 
     // Selesai / tidak ada tugas tersisa -> pulang
     return {
       kind: 'return_home',
+      forSwap: false,
       targetXY: [...this.arena.launchpad_start.pos],
       altM: 0.4,
       label: 'pulang ke Launchpad',
@@ -342,11 +383,31 @@ export class VirtualPilot {
       };
     }
 
+    // Fase ganti baterai di Launchpad (S-05): disarm, tunggu tSwapS, lalu arm & lanjut misi
+    if (this.phase === 'swapping') {
+      this.swapTimer += dt;
+      let doSwap = false;
+      this.statusText = `ganti baterai (${Math.max(0, this.tSwapS - this.swapTimer).toFixed(0)}s)`;
+      if (this.swapTimer >= this.tSwapS) {
+        doSwap = true;
+        this.swapTimer = 0;
+        this.phase = 'arming';
+        this.armStepCount = 0;
+        this.task = null;
+        this.statusText = 'baterai baru -> lepas landas';
+      }
+      return {
+        rc: { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, arm: false, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
+        actions: { pickup: false, drop: false, swapBattery: doSwap },
+        status: this.statusText,
+      };
+    }
+
     // Jika baterai kritis atau misi selesai -> mendarat & disarm di Launchpad
     if (this.phase === 'done') {
       return {
         rc: { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, arm: false, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
-        actions: { pickup: false, drop: false },
+        actions: { pickup: false, drop: false, swapBattery: false },
         status: 'misi selesai (disarmed)',
       };
     }
@@ -367,10 +428,11 @@ export class VirtualPilot {
         this.task = null;
       }
     } else if (mission) {
-      // Cek baterai rendah: pulang jika < 18%
-      if (soc < 0.18 && (!this.task || this.task.kind !== 'return_home')) {
+      // Cek baterai rendah: pulang ke Launchpad untuk ganti baterai (S-05) jika < 20%
+      if (soc < 0.20 && (!this.task || this.task.kind !== 'return_home')) {
         this.task = {
           kind: 'return_home',
+          forSwap: this.allowBatterySwap && !mission.allOrdersCompleted(),
           targetXY: [...this.arena.launchpad_start.pos],
           altM: 0.4,
           label: 'baterai rendah -> pulang Launchpad',
@@ -378,6 +440,7 @@ export class VirtualPilot {
         this.path = this.planner.plan([axTrue, ayTrue], this.task.targetXY);
         this.pathIdx = 0;
         this.holdTimer = 0;
+        this.statusText = this.task.label;
       }
 
       if (!this.task) {
@@ -427,7 +490,12 @@ export class VirtualPilot {
         if (distGoal < 0.6 && horizSpd < 0.4) {
           targetAlt = 0.0;
           if (azTrue <= 0.06) {
-            this.phase = 'done';
+            if (this.task.forSwap) {
+              this.phase = 'swapping';
+              this.swapTimer = 0;
+            } else {
+              this.phase = 'done';
+            }
           }
         }
       }

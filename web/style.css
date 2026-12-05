@@ -253,3 +253,18 @@ canvas { display: block; width: 100%; height: 100%; }
   font: 11px/1.6 var(--font-mono); color: var(--muted);
 }
 .result-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+
+/* Optimizer / Batch Modal */
+.modal.wide { width: 860px; max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column; padding: 18px 20px; }
+.opt-controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+.opt-group { background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
+.opt-group h4 { margin: 0 0 6px; font: 700 11px var(--font-ui); color: var(--accent); text-transform: uppercase; }
+.opt-group label { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 3px 0; cursor: pointer; }
+.opt-group input[type=checkbox] { accent-color: var(--accent); }
+.opt-prog { margin: 8px 0; font: 11px var(--font-mono); color: #7dd3fc; }
+.opt-table-wrap { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 9px; margin-top: 6px; max-height: 330px; }
+.opt-table { width: 100%; border-collapse: collapse; font: 11px var(--font-mono); }
+.opt-table th, .opt-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid rgba(148, 163, 184, 0.14); white-space: nowrap; }
+.opt-table th { background: rgba(15, 23, 42, 0.95); color: var(--muted); position: sticky; top: 0; font-family: var(--font-ui); }
+.opt-table tr.winner { background: rgba(34, 197, 94, 0.16); color: #bbf7d0; font-weight: 700; }
+.opt-table tr:hover { background: rgba(56, 189, 248, 0.12); }

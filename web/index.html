@@ -32,6 +32,7 @@
     <button class="btn" data-speed="4">4x</button>
   </div>
   <div class="sep"></div>
+  <button id="btn-optimizer" class="btn success" title="Cari urutan misi & konfigurasi paling cepat (G-1..G-3)">📊 Optimizer</button>
   <button id="btn-settings" class="btn" title="Buka pengaturan">⚙ Settings</button>
 </div>
 
@@ -158,6 +159,87 @@
     <div class="keys-mini">
       <b>Shortcut:</b> <code>P</code> Pilot Virtual · <code>V</code> Thr/AltHold/Surface · <code>C</code> Kamera · <code>1/2/4</code> Speed · <code>Esc</code> Pause<br>
       <b>Manual:</b> <code>Spasi</code> Arm · <code>Panah/WASD</code> Terbang · <code>F</code> Pickup · <code>G</code> Drop · <code>K</code> Kill · <code>L</code> Link Loss
+    </div>
+  </div>
+</div>
+
+<!-- Optimizer / Batch Sweep Overlay (G-1..G-3) -->
+<div id="opt-overlay" class="overlay hidden">
+  <div class="modal wide">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div class="modal-kicker">M6 · OPTIMIZER URUTAN MISI &amp; KONFIGURASI (G-1 / G-2 / G-3)</div>
+        <h1 style="font-size:18px;margin:2px 0 4px">Cari Sequence &amp; Konfigurasi Paling Kenceng</h1>
+      </div>
+      <button id="btn-opt-close" class="btn">✕</button>
+    </div>
+    <p style="margin-bottom:8px">Menjalankan perulangan penuh fisika 6-DOF + kendali INAV 9.0.1 + Pilot Virtual melintasi kombinasi strategi, kapasitas, dan baterai. <b style="color:#fca5a5">Catatan: fisika SINTETIS (belum terkalibrasi M1.5).</b></p>
+
+    <div class="opt-controls">
+      <div class="opt-group">
+        <h4>Strategi Urutan</h4>
+        <label><input type="checkbox" name="opt-strat" value="green_first" checked> Ice Cream → Oven</label>
+        <label><input type="checkbox" name="opt-strat" value="red_first" checked> Oven → Ice Cream</label>
+        <label><input type="checkbox" name="opt-strat" value="mixed_ice_first" checked> Campur (Ice → Oven)</label>
+        <label><input type="checkbox" name="opt-strat" value="mixed_oven_first" checked> Campur (Oven → Ice)</label>
+      </div>
+      <div class="opt-group">
+        <h4>Kapasitas Angkut</h4>
+        <label><input type="checkbox" name="opt-cap" value="2"> 2 item / trip</label>
+        <label><input type="checkbox" name="opt-cap" value="3"> 3 item / trip</label>
+        <label><input type="checkbox" name="opt-cap" value="4" checked> 4 item / trip</label>
+        <label><input type="checkbox" name="opt-cap" value="6" checked> 6 item / trip</label>
+      </div>
+      <div class="opt-group">
+        <h4>Baterai (Sintetis)</h4>
+        <label><input type="checkbox" name="opt-bat" value="synth_1500" checked> 6S 1500mAh</label>
+        <label><input type="checkbox" name="opt-bat" value="est_1300"> 6S 1300mAh</label>
+        <label><input type="checkbox" name="opt-bat" value="est_2000"> 6S 2000mAh</label>
+        <label><input type="checkbox" name="opt-bat" value="est_5000" checked> 6S 5000mAh</label>
+      </div>
+      <div class="opt-group">
+        <h4>Skenario &amp; Pengulangan</h4>
+        <div class="ctrl" style="margin-bottom:6px">
+          <select id="opt-scope">
+            <option value="quick">Cepat (2 counter / 16 poin)</option>
+            <option value="full" selected>Misi Penuh (6 counter / 48 poin)</option>
+          </select>
+        </div>
+        <div class="ctrl" style="margin-bottom:6px">
+          <select id="opt-alt">
+            <option value="surface" selected>SURFACE (3901-L0X)</option>
+            <option value="althold">NAV ALTHOLD</option>
+            <option value="off">Manual Throttle</option>
+          </select>
+        </div>
+        <div class="ctrl" style="margin-bottom:0">
+          <div class="ctrl-head"><span>Jumlah seed</span><span class="val" id="v-opt-seeds">1</span></div>
+          <input type="range" id="opt-seeds" min="1" max="5" step="1" value="1">
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="btn-opt-run" class="btn primary">▶ Jalankan Perulangan</button>
+      <button id="btn-opt-stop" class="btn danger" disabled>■ Stop</button>
+      <button id="btn-opt-apply" class="btn success" disabled>★ Terapkan Pemenang ke Sim</button>
+      <button id="btn-opt-csv" class="btn" disabled>⬇ Ekspor Hasil CSV</button>
+      <span class="opt-prog" id="opt-prog" style="margin-left:auto">Siap menjalankan perulangan.</span>
+    </div>
+    <div class="prog-wrap show" style="margin-top:6px"><div class="prog-bar" id="opt-bar" style="width:0%"></div></div>
+
+    <div class="opt-table-wrap">
+      <table class="opt-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Strategi</th><th>Kap</th><th>Baterai</th><th>Skor</th>
+            <th>Selesai</th><th>T Poin Akhir</th><th>Trip</th><th>Swap</th><th>mAh</th><th>Viol</th><th>Crash</th>
+          </tr>
+        </thead>
+        <tbody id="opt-tbody">
+          <tr><td colspan="12" style="text-align:center;color:#94a3b8;padding:18px">Klik "▶ Jalankan Perulangan" untuk mencari sequence paling kenceng.</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </div>

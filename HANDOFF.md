@@ -8,8 +8,9 @@
 - M3 selesai (sesi 014, 020): `src/control` (rc, filters, pid, level, mixer, althold/surface 3901-L0X, controller); T-03/T-04/T-05/T-07a/T-07b + uji AltHold/Surface lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source 9.0.1 (tanpa SITL, keputusan sesi 015). Sebut "INAV control-law approximation", bukan "setara INAV".
 - M4 + M5 + M5.5 selesai tahap demo (sesi 016, 018):
   - `src/world` (tabrakan dinding/lantai, overfly, red line, lintasan payload M-08), `src/mission/engine.js` (aturan, unlock, trip, skor, pelanggaran, drone cadangan, ganti baterai, massa dinamis), `src/pilot` (A* + kurva halus + Pilot Virtual G-9 mode Angle mirip manusia berlabel estimasi).
-  - `web/`: Game UI lengkap (sesi 019: layar Start/Pause/Result, tombol Play/Pause/Reset/Speed `1x/2x/4x`, Settings Drawer 4 tab untuk Misi/Pilot/Drone/INAV+Kamera + cek live MTOW, live Dual Stick Visualizer, ekspor CSV K-03, visual payload & jalur cyan, kamera FPV/chase/atas). Jalankan: `node serve.js` lalu buka `http://localhost:8080/web/index.html`.
-  - `npm test`: 38 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9, AltHold/Surface 3901-L0X).
+  - `web/`: Game UI lengkap + Modal **📊 Optimizer** (sesi 019, 021: Start/Pause/Result, Settings 4 tab, Dual Stick Visualizer, ekspor CSV, perulangan multi-strategi/kapasitas/baterai dengan ranking pemenang & apply ke sim). Deploy statis Vercel didukung lewat `vercel.json` & `index.html` (redirect `/` -> `/web/index.html`).
+  - `src/analysis/benchmark.js` + `scripts/benchmark.js` (`npm run benchmark`): runner batch multi-seed (G-1..G-3) pada fisika sintetis.
+  - `npm test`: 40 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9, AltHold/Surface 3901-L0X, Benchmark 4 strategi).
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
 
 ## Keputusan

@@ -8,7 +8,8 @@ import { makeCfg } from '../src/data/synthetic.js';
 import { nedToThree, quatThree, arenaToThree } from '../src/render/coords.js';
 import { arenaToNed } from '../src/world/arena.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/mission/engine.js';
-import { VirtualPilot } from '../src/pilot/virtualPilot.js';
+import { VirtualPilot, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
+import { runMissionEpisodeAsync, aggregateAndRank, formatSweepCsv, BATTERY_PRESETS } from '../src/analysis/benchmark.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 
@@ -132,7 +133,10 @@ function applySettingsAndReset(newSettings) {
 
   pilot = new VirtualPilot(arena, activeControl, {
     seed: settings.pilotSeed,
+    strategy: settings.pilotStrategy,
     altMode: settings.altMode,
+    tSwapS: settings.tSwapS,
+    allowBatterySwap: true,
     hoverThrottle01: hoverSol.throttle,
     human: {
       cruiseSpeedMps: settings.cruiseSpeedMps,
@@ -309,6 +313,156 @@ $('btn-res-replay').addEventListener('click', () => {
 $('btn-res-csv').addEventListener('click', () => downloadFlightCsv(csvRows));
 $('btn-res-close').addEventListener('click', () => $('result-overlay').classList.add('hidden'));
 
+// ---- Optimizer / Batch Modal (M6: G-1..G-3) ----
+let optAbort = null;
+let optRanked = [];
+$('btn-optimizer').addEventListener('click', () => {
+  if (playing) setPlaying(false);
+  $('menu-overlay').classList.add('hidden');
+  $('opt-overlay').classList.remove('hidden');
+});
+$('btn-opt-close').addEventListener('click', () => {
+  optAbort?.abort();
+  $('opt-overlay').classList.add('hidden');
+});
+$('opt-seeds').addEventListener('input', (e) => {
+  $('v-opt-seeds').textContent = e.target.value;
+});
+
+const SHORT_STRAT = {
+  green_first: 'Ice → Oven',
+  red_first: 'Oven → Ice',
+  mixed_ice_first: 'Campur (Ice→Oven)',
+  mixed_oven_first: 'Campur (Oven→Ice)',
+};
+
+function renderOptTable(ranked) {
+  const tbody = $('opt-tbody');
+  if (!ranked.length) return;
+  tbody.innerHTML = ranked.map((r, i) => `
+    <tr class="${i === 0 ? 'winner' : ''}">
+      <td>#${r.rank}</td>
+      <td>${SHORT_STRAT[r.strategy] ?? r.strategy}</td>
+      <td>${r.capacity}</td>
+      <td>${r.battery}</td>
+      <td>${r.avgScore}/${r.maxScore}</td>
+      <td>${r.completionPct}%</td>
+      <td>${r.avgLastScoreTimeS}s</td>
+      <td>${r.avgTrips}</td>
+      <td>${r.avgSwaps}</td>
+      <td>${r.avgMah}</td>
+      <td>${r.avgViolations}</td>
+      <td>${r.crashes}</td>
+    </tr>`).join('');
+}
+
+$('btn-opt-run').addEventListener('click', async () => {
+  const strategies = [...document.querySelectorAll('input[name="opt-strat"]:checked')].map((i) => i.value);
+  const capacities = [...document.querySelectorAll('input[name="opt-cap"]:checked')].map((i) => Number(i.value));
+  const batteries = [...document.querySelectorAll('input[name="opt-bat"]:checked')].map((i) => i.value);
+  const nSeeds = Number($('opt-seeds').value);
+  const altMode = $('opt-alt').value;
+  const quick = $('opt-scope').value === 'quick';
+  if (!strategies.length || !capacities.length || !batteries.length) {
+    $('opt-prog').textContent = 'Pilih minimal 1 strategi, 1 kapasitas, dan 1 baterai.';
+    return;
+  }
+
+  const jobs = [];
+  for (const strategy of strategies) {
+    for (const capacity of capacities) {
+      for (const battery of batteries) {
+        for (let s = 1; s <= nSeeds; s++) jobs.push({ strategy, capacity, battery, altMode, seed: s });
+      }
+    }
+  }
+  const orders = quick
+    ? [
+        { zone: 'serving_1', needs: { foam_ball: 1, cube_beanbag: 1 } },
+        { zone: 'serving_2', needs: { foam_ball: 1, cube_beanbag: 1 } },
+      ]
+    : createServingOrders({ preset: settings.orderPreset, seed: settings.orderSeed });
+
+  optAbort = new AbortController();
+  optRanked = [];
+  const episodes = [];
+  $('btn-opt-run').disabled = true;
+  $('btn-opt-stop').disabled = false;
+  $('btn-opt-apply').disabled = true;
+  $('btn-opt-csv').disabled = true;
+
+  try {
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      $('opt-prog').textContent = `Menjalankan ${i + 1}/${jobs.length}: ${j.strategy} | kap=${j.capacity} | ${j.battery} | seed=${j.seed}...`;
+      $('opt-bar').style.width = `${Math.round((i / jobs.length) * 100)}%`;
+      const ep = await runMissionEpisodeAsync({
+        arena,
+        control: activeControl,
+        missionCfg,
+        ...j,
+        orders,
+        tPickupS: settings.tPickupS,
+        tDropS: settings.tDropS,
+        tSwapS: settings.tSwapS,
+        maxTerrainFollowAltCm: Math.max(120, settings.maxTerrainFollowAltCm),
+        maxSimTimeS: quick ? 360 : missionCfg.timing.mission_s.value,
+      }, { chunkSteps: 14000, signal: optAbort.signal });
+      episodes.push(ep);
+      optRanked = aggregateAndRank(episodes);
+      renderOptTable(optRanked);
+    }
+    $('opt-bar').style.width = '100%';
+    const w = optRanked[0];
+    $('opt-prog').textContent = w
+      ? `Selesai (${jobs.length} run). Pemenang: ${w.strategy} (kap ${w.capacity}, ${w.battery}) — ${w.avgScore}/${w.maxScore} poin dalam ${w.avgLastScoreTimeS}s!`
+      : 'Selesai.';
+    $('btn-opt-apply').disabled = !w;
+    $('btn-opt-csv').disabled = !optRanked.length;
+  } catch (err) {
+    $('opt-prog').textContent = err.message === 'aborted' ? `Dihentikan (${episodes.length}/${jobs.length} selesai).` : `Error: ${err.message}`;
+    if (optRanked.length) {
+      $('btn-opt-apply').disabled = false;
+      $('btn-opt-csv').disabled = false;
+    }
+  } finally {
+    $('btn-opt-run').disabled = false;
+    $('btn-opt-stop').disabled = true;
+  }
+});
+
+$('btn-opt-stop').addEventListener('click', () => optAbort?.abort());
+
+$('btn-opt-apply').addEventListener('click', () => {
+  const w = optRanked[0];
+  if (!w) return;
+  const pr = BATTERY_PRESETS[w.battery];
+  const next = {
+    ...settings,
+    pilotStrategy: w.strategy,
+    capacity: w.capacity,
+    altMode: w.altMode,
+    batteryPreset: w.battery,
+    ...(pr ? { capacityAh: pr.capacityAh, rInt: pr.rInt, droneBaseMassKg: Number((0.80 + pr.massDeltaKg).toFixed(2)) } : {}),
+  };
+  applySettingsAndReset(next);
+  mountSettingsPanel();
+  autopilot = true;
+  $('opt-overlay').classList.add('hidden');
+  setPlaying(true);
+});
+
+$('btn-opt-csv').addEventListener('click', () => {
+  if (!optRanked.length) return;
+  const blob = new Blob([formatSweepCsv(optRanked)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `safmc-optimizer-ranking-${Date.now()}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
 // ---- Keyboard & Gamepad ----
 const keys = new Set();
 const MODES = ['acro', 'angle', 'horizon'];
@@ -430,6 +584,10 @@ function frame(now) {
       if (autopilot && !killSw && !linkLoss && !mission.finished) {
         if (stepCount % PILOT_DIV === 0 || !pilotOut) {
           pilotOut = pilot.step(x, DT * PILOT_DIV, mission);
+          if (pilotOut.actions?.swapBattery) {
+            const sw = mission.swapBattery(x, fc.armed);
+            if (sw.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
+          }
         }
         rcIn = pilotOut.rc;
         act = pilotOut.actions;

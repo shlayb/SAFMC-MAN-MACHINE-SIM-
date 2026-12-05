@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Panel Settings, HUD game, stick visualizer, start/pause/result modal, dan ekspor CSV (K-03).
 import { validateMTOW } from '../src/mission/engine.js';
-import { HUMAN_PILOT_ESTIMATE } from '../src/pilot/virtualPilot.js';
+import { HUMAN_PILOT_ESTIMATE, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
+import { BATTERY_PRESETS } from '../src/analysis/benchmark.js';
 
-export const BATTERY_PRESETS = {
-  synth_1500: { label: 'Sintetis 6S 1500mAh (default)', cellsSeries: 6, capacityAh: 1.5, rInt: 0.02, massDeltaKg: 0.0 },
-  est_1300: { label: 'Estimasi CNHL 6S 1300mAh (ringan)', cellsSeries: 6, capacityAh: 1.3, rInt: 0.024, massDeltaKg: -0.04 },
-  est_2000: { label: 'Estimasi CNHL 6S 2000mAh (sedang)', cellsSeries: 6, capacityAh: 2.0, rInt: 0.018, massDeltaKg: +0.08 },
-  est_5000: { label: 'Estimasi EVE 50PL 6S 5000mAh (berat)', cellsSeries: 6, capacityAh: 5.0, rInt: 0.035, massDeltaKg: +0.26 },
-};
+export { BATTERY_PRESETS };
 
 export function createDefaultSettings(controlCfg, missionCfg) {
   return {
@@ -23,7 +19,9 @@ export function createDefaultSettings(controlCfg, missionCfg) {
     wallHeightM: 2.0,
 
     // Pilot Virtual (G-9)
+    pilotStrategy: 'green_first',
     pilotSeed: 1,
+    tSwapS: 15,
     cruiseSpeedMps: HUMAN_PILOT_ESTIMATE.cruiseSpeedMps,
     cornerSpeedMps: HUMAN_PILOT_ESTIMATE.cornerSpeedMps,
     cruiseAltM: HUMAN_PILOT_ESTIMATE.cruiseAltM,
@@ -125,8 +123,10 @@ export function buildSettingsUI(container, draft, onLiveChange) {
     </div>
 
     <div class="tab-pane" data-pane="pilot">
-      <div class="sec-title">Gaya Terbang Pilot Virtual (G-9)</div>
+      <div class="sec-title">Gaya &amp; Strategi Pilot Virtual (G-1 / G-9)</div>
+      ${selectCtrl('pilotStrategy', 'Urutan strategi misi', ['est', 'G-1'], draft.pilotStrategy, Object.entries(MISSION_STRATEGIES))}
       ${numCtrl('pilotSeed', 'Seed variasi run', ['est', 'deterministik'], draft.pilotSeed, 1, 99999)}
+      ${rangeCtrl('tSwapS', 'Waktu ganti baterai (S-05)', ['est', 'estimasi'], draft.tSwapS, 5, 45, 5, ' s')}
       ${rangeCtrl('cruiseSpeedMps', 'Kecepatan jelajah', ['est', 'estimasi'], draft.cruiseSpeedMps, 1.0, 6.0, 0.1, ' m/s')}
       ${rangeCtrl('cornerSpeedMps', 'Kecepatan tikungan', ['est', 'estimasi'], draft.cornerSpeedMps, 0.5, 3.0, 0.1, ' m/s')}
       ${rangeCtrl('cruiseAltM', 'Ketinggian jelajah', ['est', 'estimasi'], draft.cruiseAltM, 0.5, 2.2, 0.05, ' m')}
