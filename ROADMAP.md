@@ -14,3 +14,4 @@
 
 
 
+- [ ] 5.5 Pilot virtual (G-9): stick otomatis mirip manusia, Angle dulu, setelah M5

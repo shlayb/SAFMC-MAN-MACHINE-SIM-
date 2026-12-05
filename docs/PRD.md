@@ -16,6 +16,7 @@ Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori
 | G-6 | Latihan pilot FPV dengan TX16S | MVP |
 | G-7 | Rencana darurat: ganti baterai, drone cadangan, melewati tugas | sesudah MVP |
 | G-8 | Bahan presentasi Aerial Platform: grafik pemilihan baterai, prop, berat | sesudah MVP |
+| G-9 | Pilot virtual: terbang misi otomatis dengan gerak mirip manusia (perintah stick ke kendali INAV, tunda reaksi, penghalusan, noise, persepsi hanya FPV, variasi tiap run) agar G-1..G-5 bisa dievaluasi tanpa manusia dan berulang [Keputusan 2026-12-05: mulai mode Angle, Acro menyusul; dikerjakan setelah M5] | P1 |
 
 ### Bukan tujuan (versi 1)
 - Simulasi mekanisme payload secara fisik.
@@ -277,6 +278,7 @@ Target 15% berlaku hanya dengan massa, baterai, SoC awal, dan manuver yang sama;
 | M3 | Kendali INAV Acro/Angle | T-03, T-04, T-05, T-07a, T-07b |
 | M4 | Arena 3D, FPV, TX16S | bisa diterbangkan |
 | M5 | Misi dan skor | T-08, satu misi penuh |
+| M5.5 | Pilot virtual (G-9): output stick ke FlightController, Angle dulu | satu misi penuh otomatis, parameter manusia berlabel estimasi |
 | M6 | Horizon, Althold, impor diff, perbandingan | fitur P1/P2 |
 
 MVP = semua P0.
@@ -312,4 +314,5 @@ M3 selesai juga mensyaratkan E-01 sampai E-04; M5 mencakup M-08.
 4. Berat komponen dan data baterai.
 5. Susunan sel EVE 50PL (diasumsikan 6S1P, belum dikonfirmasi).
 6. Versi INAV drone: 9.0.1 (`docs/inav-diff-all-9.0.1.txt`); commit acuan uji kesetaraan masih master c032abc (10.0.0), perlu diputuskan apakah diganti ke 9.0.1. Lisensi: GPL-3.0 [Keputusan]. Firmware: INAV [Keputusan].
+
 
