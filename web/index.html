@@ -15,6 +15,11 @@
   <button id="btn-reset" class="btn" title="Reset misi (R)">↺ Reset</button>
   <div class="sep"></div>
   <button id="btn-pilot" class="btn" title="Pilot Virtual otomatis (P)">🤖 Pilot Virtual: OFF</button>
+  <div class="seg" id="seg-alt" title="Mode ketinggian INAV (V): Manual / NAV ALTHOLD / SURFACE (Matek 3901-L0X)">
+    <button class="btn" data-alt="off">Thr</button>
+    <button class="btn" data-alt="althold">AltHold</button>
+    <button class="btn active" data-alt="surface">Surface</button>
+  </div>
   <div class="sep"></div>
   <div class="seg" id="seg-cam" title="Kamera (C)">
     <button class="btn active" data-cam="0">FPV</button>
@@ -60,10 +65,10 @@
     <div class="bat-track"><div class="bat-fill" id="hud-bat-bar"></div></div>
     <div class="osd-grid">
       <div><span>ALT</span><b id="hud-alt">0.00m</b></div>
+      <div><span>3901-L0X</span><b id="hud-lidar">LOCK 0.00m</b></div>
       <div><span>SPEED</span><b id="hud-spd">0.0m/s</b></div>
       <div><span>MASSA</span><b id="hud-mass">0.800kg</b></div>
-      <div><span>MODE</span><b id="hud-mode">angle</b></div>
-      <div><span>THR</span><b id="hud-thr">1000</b></div>
+      <div><span>MODE</span><b id="hud-mode">angle+surf</b></div>
       <div><span>STATUS</span><b id="hud-arm">DISARM</b></div>
     </div>
     <div class="pilot-banner" id="hud-pilot-status">Input: keyboard</div>
@@ -151,7 +156,7 @@
     </div>
 
     <div class="keys-mini">
-      <b>Shortcut:</b> <code>P</code> Pilot Virtual · <code>C</code> Kamera · <code>1/2/4</code> Speed · <code>Esc</code> Pause<br>
+      <b>Shortcut:</b> <code>P</code> Pilot Virtual · <code>V</code> Thr/AltHold/Surface · <code>C</code> Kamera · <code>1/2/4</code> Speed · <code>Esc</code> Pause<br>
       <b>Manual:</b> <code>Spasi</code> Arm · <code>Panah/WASD</code> Terbang · <code>F</code> Pickup · <code>G</code> Drop · <code>K</code> Kill · <code>L</code> Link Loss
     </div>
   </div>

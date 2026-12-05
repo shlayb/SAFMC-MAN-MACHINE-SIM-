@@ -266,12 +266,12 @@
     "nav_mc_hover_thr": {
       "value": 1300,
       "source": "inav",
-      "ref": "docs/control-inav.md"
+      "ref": "default 9.0.1 settings.yaml (tidak ada di diff)"
     },
     "pos_z_p": {
       "value": 50,
       "source": "inav",
-      "ref": "docs/control-inav.md"
+      "ref": "default 9.0.1 settings.yaml nav_mc_pos_z_p"
     },
     "vel_z_pid": {
       "value": [
@@ -280,14 +280,34 @@
         10
       ],
       "source": "inav",
-      "ref": "docs/control-inav.md (P/I/D)"
+      "ref": "default 9.0.1 settings.yaml nav_mc_vel_z_p/i/d"
     },
     "climb_rate_cms": {
       "value": 200,
-      "source": "estimasi",
-      "ref": "PRD 7.5 [Usulan]"
+      "source": "inav",
+      "ref": "default 9.0.1 settings.yaml nav_mc_manual_climb_rate"
     },
-    "note": "Fitur P2, belum dikerjakan sebelum M6."
+    "althold_throttle_type": {
+      "value": "STICK",
+      "source": "inav",
+      "ref": "default 9.0.1 settings.yaml nav_mc_althold_throttle (STICK/MID_STICK/HOVER)"
+    },
+    "alt_hold_deadband": {
+      "value": 50,
+      "source": "inav",
+      "ref": "default 9.0.1 settings.yaml alt_hold_deadband"
+    },
+    "max_terrain_follow_alt_cm": {
+      "value": 100,
+      "source": "inav",
+      "ref": "default 9.0.1 settings.yaml nav_max_terrain_follow_alt (bisa dinaikkan sampai ~180 cm untuk VL53L0X)"
+    },
+    "aux_modes_from_diff": {
+      "value": "AUX1: ARM (1700..2100); AUX2: ANGLE (900..2100), NAV ALTHOLD + SURFACE (1300..2100), NAV POSHOLD (1700..2100)",
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt aux 0..4 + fc_msp_box.c"
+    },
+    "note": "Aktif dipakai pemilik bersama Matek 3901-L0X (2026-12-05)."
   },
   "failsafe": {
     "procedure": {
@@ -329,9 +349,24 @@
       "ref": "PRD 7.7: default 0, bisa diatur"
     },
     "baro_noise_m": {
-      "value": null,
-      "source": "TBD",
-      "note": "Untuk Althold P2 [PRD 7.5]."
+      "value": 0.03,
+      "source": "estimasi",
+      "note": "Noise tipikal SPL06 barometer ruangan; bisa diatur (0 untuk ideal)."
+    },
+    "lidar_3901_max_range_m": {
+      "value": 2.0,
+      "source": "estimasi",
+      "note": "Matek 3901-L0X (VL53L0X): jarak maks tipikal ~2 m."
+    },
+    "lidar_3901_max_tilt_deg": {
+      "value": 35,
+      "source": "estimasi",
+      "note": "Batas kemiringan agar bacaan AGL VL53L0X tetap dipercaya."
+    },
+    "opflow_scale": {
+      "value": 9.148,
+      "source": "inav",
+      "ref": "docs/inav-diff-all-9.0.1.txt"
     }
   },
   "mixer": {

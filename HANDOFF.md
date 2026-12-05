@@ -5,16 +5,16 @@
 - M2 selesai: src/physics (6-DOF, motor, baterai, massa dinamis, RK4); memakai nilai SINTETIS (`src/data/synthetic.js`), bukan data drone.
 - Lisensi repo: GPL-3.0 (`LICENSE`, SPDX `GPL-3.0-only`).
 - `diff all` drone diterima: INAV 9.0.1 (`docs/inav-diff-all-9.0.1.txt`), ringkasan dan risiko di `docs/control-inav.md`.
-- M3 selesai (sesi 014): `src/control` (rc, filters, pid, level, mixer, controller); T-03/T-04/T-05/T-07a/T-07b lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source 9.0.1 (tanpa SITL, keputusan sesi 015). Sebut "INAV control-law approximation", bukan "setara INAV".
+- M3 selesai (sesi 014, 020): `src/control` (rc, filters, pid, level, mixer, althold/surface 3901-L0X, controller); T-03/T-04/T-05/T-07a/T-07b + uji AltHold/Surface lulus pada fisika sintetis; E-01..E-04 lulus sebagai HITUNG TANGAN dari source 9.0.1 (tanpa SITL, keputusan sesi 015). Sebut "INAV control-law approximation", bukan "setara INAV".
 - M4 + M5 + M5.5 selesai tahap demo (sesi 016, 018):
   - `src/world` (tabrakan dinding/lantai, overfly, red line, lintasan payload M-08), `src/mission/engine.js` (aturan, unlock, trip, skor, pelanggaran, drone cadangan, ganti baterai, massa dinamis), `src/pilot` (A* + kurva halus + Pilot Virtual G-9 mode Angle mirip manusia berlabel estimasi).
   - `web/`: Game UI lengkap (sesi 019: layar Start/Pause/Result, tombol Play/Pause/Reset/Speed `1x/2x/4x`, Settings Drawer 4 tab untuk Misi/Pilot/Drone/INAV+Kamera + cek live MTOW, live Dual Stick Visualizer, ekspor CSV K-03, visual payload & jalur cyan, kamera FPV/chase/atas). Jalankan: `node serve.js` lalu buka `http://localhost:8080/web/index.html`.
-  - `npm test`: 33 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9).
-- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`, Althold P2), filter gyro/Kalman/D-boost.
+  - `npm test`: 38 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9, AltHold/Surface 3901-L0X).
+- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).
-- Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, radio TX16S (Arm = SA, Kill = SB).
+- Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, Matek 3901-L0X (PMW3901 + VL53L0X via MSP) + SPL06, mode Angle + NAV ALTHOLD / SURFACE, radio TX16S (Arm = SA, Kill = SB).
 - Mekanisme payload ditunda, diganti variabel waktu (`t_pickup` / `t_drop`).
 - Aturan mengacu booklet v1.0.
 - Frame arena.json: x ke kanan, y ke atas, z ke atas; NED: N = y, E = x, D = -z. Koordinat dinding/zona = estimasi dari gambar booklet (tidak berskala).

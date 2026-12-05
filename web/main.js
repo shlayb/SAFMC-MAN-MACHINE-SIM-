@@ -67,6 +67,10 @@ function buildActiveControl(s) {
   c.rc.rc_yaw_expo.value = s.rcYawExpo;
   c.angle_horizon.max_angle_deg.value = s.maxAngleDeg;
   c.angle_horizon.mc_p_level.value = s.mcPLevel;
+  c.althold.althold_throttle_type.value = s.altholdThrottleType;
+  c.althold.nav_mc_hover_thr.value = s.navMcHoverThr;
+  c.althold.max_terrain_follow_alt_cm.value = s.maxTerrainFollowAltCm;
+  c.sensor.lidar_3901_max_range_m.value = s.lidarMaxRangeM;
   return c;
 }
 
@@ -128,6 +132,7 @@ function applySettingsAndReset(newSettings) {
 
   pilot = new VirtualPilot(arena, activeControl, {
     seed: settings.pilotSeed,
+    altMode: settings.altMode,
     hoverThrottle01: hoverSol.throttle,
     human: {
       cruiseSpeedMps: settings.cruiseSpeedMps,
@@ -166,6 +171,7 @@ function syncButtons() {
   document.querySelectorAll('#seg-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
   document.querySelectorAll('#menu-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
   document.querySelectorAll('#seg-speed .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.speed) === simSpeed));
+  document.querySelectorAll('#seg-alt .btn').forEach((b) => b.classList.toggle('active', b.dataset.alt === settings.altMode));
 
   $('btn-arm').classList.toggle('success', armSw || (autopilot && out?.armed));
   $('btn-kill').classList.toggle('active', killSw);
@@ -235,6 +241,16 @@ $('seg-speed').addEventListener('click', (e) => {
   simSpeed = Number(b.dataset.speed);
   syncButtons();
 });
+$('seg-alt').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-alt]');
+  if (!b) return;
+  settings.altMode = b.dataset.alt;
+  draft.altMode = settings.altMode;
+  if (pilot) pilot.altMode = settings.altMode;
+  const sel = document.querySelector('#s-altMode');
+  if (sel) sel.value = settings.altMode;
+  syncButtons();
+});
 $('btn-settings').addEventListener('click', () => openSettings(!$('settings-drawer').classList.contains('open')));
 $('btn-close-settings').addEventListener('click', () => openSettings(false));
 
@@ -255,6 +271,7 @@ function mountSettingsPanel() {
     if (key === 'camTiltDeg') { settings.camTiltDeg = d.camTiltDeg; }
     if (key === 'showPath') { settings.showPath = d.showPath; }
     if (key === 'manualMode') { settings.manualMode = d.manualMode; }
+    if (key === 'altMode') { settings.altMode = d.altMode; if (pilot) pilot.altMode = d.altMode; syncButtons(); }
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
   });
@@ -316,6 +333,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') {
     autopilot = !autopilot;
     if (autopilot) { killSw = false; linkLoss = false; }
+    syncButtons();
+  }
+  if (e.code === 'KeyV') {
+    const order = ['off', 'althold', 'surface'];
+    settings.altMode = order[(order.indexOf(settings.altMode) + 1) % 3];
+    draft.altMode = settings.altMode;
+    if (pilot) pilot.altMode = settings.altMode;
     syncButtons();
   }
   if (e.code === 'Digit1') { simSpeed = 1; syncButtons(); }
@@ -411,13 +435,18 @@ function frame(now) {
         act = pilotOut.actions;
         sticks = { ...rcIn, src: `Pilot Virtual (seed ${pilot.seed})` };
       } else {
-        rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: settings.manualMode };
+        rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: settings.manualMode, altMode: settings.altMode };
         act = { pickup: keys.has('KeyF'), drop: keys.has('KeyG') };
         sticks = manual;
         pilotOut = null;
       }
 
-      out = fc.step(rcIn, { q: x.slice(IDX.q, IDX.q + 4), w: x.slice(IDX.w, IDX.w + 3) });
+      out = fc.step(rcIn, {
+        q: x.slice(IDX.q, IDX.q + 4),
+        w: x.slice(IDX.w, IDX.w + 3),
+        p: x.slice(IDX.p, IDX.p + 3),
+        v: x.slice(IDX.v, IDX.v + 3),
+      });
       const prevX = x;
       x = step(x, { throttle: out.throttle, wind: windNed }, cfg, DT);
       const pwr = powerState(x, cfg);
@@ -519,10 +548,16 @@ function frame(now) {
   batBar.style.background = socPct > 40 ? '#22c55e' : socPct > 20 ? '#f59e0b' : '#ef4444';
 
   $('hud-alt').textContent = `${(-x[IDX.p + 2]).toFixed(2)}m`;
+  const ah = out?.althold;
+  const lidarEl = $('hud-lidar');
+  if (lidarEl && ah) {
+    lidarEl.textContent = ah.lidarTrusted ? `OK ${(ah.aglM ?? -x[IDX.p + 2]).toFixed(2)}m` : 'LOST (>2m/tilt)';
+    lidarEl.style.color = ah.lidarTrusted ? '#22c55e' : '#f59e0b';
+  }
   $('hud-spd').textContent = `${Math.hypot(x[3], x[4], x[5]).toFixed(1)}m/s`;
   $('hud-mass').textContent = `${cfg.mass.m.toFixed(3)}kg`;
-  $('hud-mode').textContent = autopilot ? 'auto-angle' : settings.manualMode;
-  $('hud-thr').textContent = sticks.throttle.toFixed(0);
+  const altTag = settings.altMode === 'off' ? '' : `+${settings.altMode === 'surface' ? 'surf' : 'alt'}`;
+  $('hud-mode').textContent = `${autopilot ? 'auto' : settings.manualMode}${altTag}`;
   $('hud-arm').textContent = out?.armed ? 'ARMED' : 'DISARM';
   $('hud-arm').style.color = out?.armed ? '#22c55e' : '#94a3b8';
   $('hud-pilot-status').textContent = autopilot

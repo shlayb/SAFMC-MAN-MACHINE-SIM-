@@ -6,6 +6,7 @@ import { getAxisRcCommand, rcCommandToRate } from './rc.js';
 import { RatePid } from './pid.js';
 import { LevelController, attitudeInav } from './level.js';
 import { Mixer } from './mixer.js';
+import { AltitudeController } from './althold.js';
 
 const R2D = 180 / Math.PI;
 const constrain = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -17,6 +18,7 @@ export class FlightController {
     this.pid = new RatePid(cfg, dT);
     this.level = new LevelController(cfg, dT);
     this.mixer = new Mixer(cfg);
+    this.althold = new AltitudeController(cfg, this.mixer.idle, this.mixer.maxThrottle);
     this.rc = cfg.rc;
     this.armed = false;
     this.needSwitchCycle = false; // setelah kill/failsafe: SA harus dimatikan dulu
@@ -56,11 +58,13 @@ export class FlightController {
     this.reason = reason;
     this.pid.reset();
     this.level.reset();
+    this.althold.reset();
   }
 
   /**
-   * input: { roll, pitch, yaw, throttle (us 1000..2000), arm (SA bool), kill (SB bool), linkOk (bool), mode: 'acro'|'angle'|'horizon' }
-   * state: { q: [w,x,y,z], w: [wx,wy,wz] rad/s body FRD }
+   * input: { roll, pitch, yaw, throttle (us 1000..2000), arm (SA bool), kill (SB bool), linkOk (bool),
+   *          mode: 'acro'|'angle'|'horizon', altMode?: 'off'|'althold'|'surface' }
+   * state: { q: [w,x,y,z], w: [wx,wy,wz] rad/s body FRD, p?: [N,E,D], v?: [vN,vE,vD] }
    */
   step(input, state) {
     const rc = this.rc;
@@ -90,7 +94,18 @@ export class FlightController {
     const rcRoll = getAxisRcCommand(input.roll, rc.rc_expo.value, dbRP);
     const rcPitch = getAxisRcCommand(input.pitch, rc.rc_expo.value, dbRP);
     const rcYaw = -getAxisRcCommand(input.yaw, rc.rc_yaw_expo.value, dbY);
-    this.throttleCmd = this.throttleCommand(input.throttle);
+    const rawThrCmd = this.throttleCommand(input.throttle);
+    const altMode = input.altMode ?? 'off';
+    const altM = state.p ? -state.p[2] : 0;
+    const velMps = state.v ? -state.v[2] : 0;
+
+    if (altMode === 'althold' || altMode === 'surface') {
+      const thrMid = this.throttleCommand(1500);
+      this.throttleCmd = this.althold.step(altMode, rawThrCmd, thrMid, throttleLow, altM, velMps, state.q, this.dT);
+    } else {
+      if (this.althold.activeMode !== 'off') this.althold.reset(altM * 100, velMps * 100);
+      this.throttleCmd = rawThrCmd;
+    }
     if (!this.airmodeActive && this.throttleCmd > rc.airmode_threshold_us.value) this.airmodeActive = true;
 
     const acro = [
@@ -108,7 +123,8 @@ export class FlightController {
     const gyro = [state.w[0] * R2D, -state.w[1] * R2D, -state.w[2] * R2D];
 
     // THROTTLE_THRESHOLD: throttle rendah & airmode belum aktif -> motor stop, I direset
-    if (throttleLow && !this.airmodeActive) {
+    // Saat SURFACE / ALTHOLD aktif dengan throttle di atas idle, biarkan kontroler Z bekerja
+    if (throttleLow && !this.airmodeActive && altMode === 'off') {
       this.pid.reset();
       this.motorUs = this.mixer.stopped().slice();
       return this.output();
@@ -127,6 +143,7 @@ export class FlightController {
       rateTarget: target,
       axisPID,
       motorMixRange: this.mixer.motorMixRange,
+      althold: this.althold.status(),
     };
   }
 }

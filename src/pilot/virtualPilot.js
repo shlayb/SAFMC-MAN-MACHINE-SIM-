@@ -68,6 +68,10 @@ export class VirtualPilot {
     this.planner = new ArenaPlanner(arena, { clearanceM: opts.clearanceM ?? 0.72 });
     this.params = { ...HUMAN_PILOT_ESTIMATE, ...(opts.human ?? {}) };
     this.seed = opts.seed ?? 1;
+    this.altMode = opts.altMode ?? 'off'; // 'off' | 'althold' | 'surface'
+    this.maxTerrainFollowAltM = (controlCfg.althold?.max_terrain_follow_alt_cm?.value ?? 100) / 100;
+    this.altholdDeadband = controlCfg.althold?.alt_hold_deadband?.value ?? 50;
+    this.altholdMaxClimbMps = (controlCfg.althold?.climb_rate_cms?.value ?? 200) / 100;
     this.nominalHoverThr = opts.hoverThrottle01 ?? 0.33; // estimasi awal; adaptif via hoverTrim
     this.expoRP = controlCfg.rc.rc_expo.value;
     this.expoY = controlCfg.rc.rc_yaw_expo.value;
@@ -332,7 +336,7 @@ export class VirtualPilot {
         this.statusText = 'lepas landas';
       }
       return {
-        rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle' },
+        rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
         actions: { pickup: false, drop: false },
         status: this.statusText,
       };
@@ -341,7 +345,7 @@ export class VirtualPilot {
     // Jika baterai kritis atau misi selesai -> mendarat & disarm di Launchpad
     if (this.phase === 'done') {
       return {
-        rc: { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, arm: false, kill: false, linkOk: true, mode: 'angle' },
+        rc: { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, arm: false, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
         actions: { pickup: false, drop: false },
         status: 'misi selesai (disarmed)',
       };
@@ -357,8 +361,8 @@ export class VirtualPilot {
 
     if (this.phase === 'takeoff') {
       goalXY = [axTrue, ayTrue];
-      targetAlt = this.params.cruiseAltM;
-      if (azTrue >= this.params.cruiseAltM * 0.78) {
+      targetAlt = this.altMode === 'surface' ? Math.min(this.params.cruiseAltM, this.maxTerrainFollowAltM * 0.9) : this.params.cruiseAltM;
+      if (azTrue >= targetAlt * 0.75) {
         this.phase = 'fly';
         this.task = null;
       }
@@ -529,17 +533,38 @@ export class VirtualPilot {
     const yawErr = wrapPi(lookYaw - psi);
     const yawRateCmdDps = clamp(((yawErr * 180) / Math.PI) * 1.8, -140, 140);
 
-    // 6. Kendali ketinggian + adaptasi hoverTrim (menyesuaikan berat payload & sag baterai)
-    const ez = targetAlt - pz;
-    const vzDes = clamp(ez * 1.2, -1.4, 1.4);
-    const azCmd = clamp(1.9 * (vzDes - vz), -4.0, 5.5);
-    // Integrasi lambat hoverTrim saat target di udara (termasuk saat angkat beban dari lantai)
-    if (targetAlt > 0.1) {
-      this.hoverTrim = clamp(this.hoverTrim + ez * 0.04 * dt, -0.08, 0.3);
+    // 6. Kendali ketinggian sesuai mode throttle: manual ('off'), NAV ALTHOLD ('althold'), atau SURFACE ('surface')
+    if (this.altMode === 'surface') {
+      targetAlt = Math.min(targetAlt, this.maxTerrainFollowAltM * 0.95);
     }
-    const hoverEst = this.nominalHoverThr + this.hoverTrim;
-    const thrustRatio = Math.max(0.08, (9.80665 + azCmd) / (9.80665 * cosTilt));
-    const thr01 = clamp(hoverEst * Math.sqrt(thrustRatio), 0.12, 0.88);
+    const ez = targetAlt - pz;
+    let rawThrTargetUs;
+    if (this.altMode === 'surface') {
+      // INAV SURFACE: posisi stick throttle langsung memetakan target AGL 0..max_terrain_follow_alt
+      const frac = clamp(targetAlt / Math.max(0.2, this.maxTerrainFollowAltM), 0, 1);
+      rawThrTargetUs = this.minCheck + (2000 - this.minCheck) * frac;
+    } else if (this.altMode === 'althold') {
+      // INAV NAV ALTHOLD: tengah (~1500) menahan tinggi; dorong di luar deadband untuk naik/turun
+      const rcMidRaw = 1550; // sesuai rcLookupThrottleMid ~ 1540 us
+      if (Math.abs(ez) < 0.06 && Math.abs(vz) < 0.2) {
+        rawThrTargetUs = rcMidRaw;
+      } else {
+        const climbDes = clamp(ez * 1.4, -this.altholdMaxClimbMps, this.altholdMaxClimbMps);
+        const sign = climbDes >= 0 ? 1 : -1;
+        const mag = (Math.abs(climbDes) / this.altholdMaxClimbMps) * 350;
+        rawThrTargetUs = clamp(rcMidRaw + sign * (this.altholdDeadband + 15 + mag), 1000, 2000);
+      }
+    } else {
+      const vzDes = clamp(ez * 1.2, -1.4, 1.4);
+      const azCmd = clamp(1.9 * (vzDes - vz), -4.0, 5.5);
+      if (targetAlt > 0.1) {
+        this.hoverTrim = clamp(this.hoverTrim + ez * 0.04 * dt, -0.08, 0.3);
+      }
+      const hoverEst = this.nominalHoverThr + this.hoverTrim;
+      const thrustRatio = Math.max(0.08, (9.80665 + azCmd) / (9.80665 * cosTilt));
+      const thr01 = clamp(hoverEst * Math.sqrt(thrustRatio), 0.12, 0.88);
+      rawThrTargetUs = this.throttle01ToRawUs(thr01);
+    }
 
     // 7. Konversi ke raw stick PWM (memperhitungkan kurva expo INAV)
     const rcRollTarget = (rollDeg / this.maxAngleDeg) * 500;
@@ -550,7 +575,7 @@ export class VirtualPilot {
       roll: clamp(1500 + invRcLookup(rcRollTarget, this.expoRP) + this.ouTremor[0], 1000, 2000),
       pitch: clamp(1500 + invRcLookup(rcPitchTarget, this.expoRP) + this.ouTremor[1], 1000, 2000),
       yaw: clamp(1500 + invRcLookup(rcYawTarget, this.expoY) + this.ouTremor[2], 1000, 2000),
-      throttle: clamp(this.throttle01ToRawUs(thr01) + this.ouTremor[3] * 0.5, 1000, 2000),
+      throttle: clamp(rawThrTargetUs + this.ouTremor[3] * 0.5, 1000, 2000),
     };
 
     // 8. Penghalusan & batas laju gerak jempol manusia
@@ -563,7 +588,7 @@ export class VirtualPilot {
     }
 
     return {
-      rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle' },
+      rc: { ...this.stick, arm: true, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
       actions: {
         pickup: pickupCmd,
         drop: dropCmd,

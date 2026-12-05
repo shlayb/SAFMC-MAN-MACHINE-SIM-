@@ -47,8 +47,13 @@ export function createDefaultSettings(controlCfg, missionCfg) {
     windE: 0,
     windN: 0,
 
-    // Kendali INAV & Kamera
+    // Kendali INAV, AltHold/Surface (3901-L0X) & Kamera
     manualMode: 'angle',
+    altMode: 'surface',
+    altholdThrottleType: 'MID_STICK',
+    navMcHoverThr: controlCfg.althold?.nav_mc_hover_thr?.value ?? 1300,
+    maxTerrainFollowAltCm: controlCfg.althold?.max_terrain_follow_alt_cm?.value ?? 100,
+    lidarMaxRangeM: controlCfg.sensor?.lidar_3901_max_range_m?.value ?? 2.0,
     rateRollPitch: controlCfg.rc.rate_roll_x10dps.value,
     rateYaw: controlCfg.rc.rate_yaw_x10dps.value,
     rcExpo: controlCfg.rc.rc_expo.value,
@@ -170,6 +175,21 @@ export function buildSettingsUI(container, draft, onLiveChange) {
       ${rangeCtrl('rcYawExpo', 'RC Expo Yaw', ['inav', 'diff=80'], draft.rcYawExpo, 0, 100, 2, '')}
       ${rangeCtrl('maxAngleDeg', 'Sudut maks Angle', ['inav', 'def=45'], draft.maxAngleDeg, 15, 70, 1, '°')}
       ${rangeCtrl('mcPLevel', 'Level P (mc_p_level)', ['inav', 'def=20'], draft.mcPLevel, 5, 60, 1, '')}
+
+      <div class="sec-title">AltHold &amp; Surface (Matek 3901-L0X)</div>
+      ${selectCtrl('altMode', 'Mode ketinggian', ['inav', 'AUX2 diff'], draft.altMode, [
+        ['off', 'Manual Throttle (tanpa AltHold)'],
+        ['althold', 'NAV ALTHOLD (Baro SPL06 + LiDAR)'],
+        ['surface', 'SURFACE (Terrain Follow 3901-L0X)'],
+      ])}
+      ${selectCtrl('altholdThrottleType', 'Tipe throttle AltHold', ['inav', 'INAV'], draft.altholdThrottleType, [
+        ['MID_STICK', 'MID_STICK (tengah 1500 = tahan)'],
+        ['STICK', 'STICK (posisi saat aktif = tahan)'],
+        ['HOVER', 'HOVER (nav_mc_hover_thr = tahan)'],
+      ])}
+      ${rangeCtrl('maxTerrainFollowAltCm', 'Tinggi maks SURFACE', ['inav', 'def=100cm'], draft.maxTerrainFollowAltCm, 50, 200, 5, ' cm')}
+      ${rangeCtrl('navMcHoverThr', 'nav_mc_hover_thr', ['inav', 'def=1300'], draft.navMcHoverThr, 1150, 1700, 10, ' us')}
+      ${rangeCtrl('lidarMaxRangeM', 'Jangkauan LiDAR VL53L0X', ['est', '3901-L0X'], draft.lidarMaxRangeM, 1.0, 4.0, 0.1, ' m')}
 
       <div class="sec-title">Kamera FPV (Live)</div>
       ${rangeCtrl('fovDeg', 'FOV Kamera FPV', ['est', 'TBD'], draft.fovDeg, 60, 140, 1, '°')}
