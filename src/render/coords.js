@@ -49,3 +49,11 @@ export function matToQuatXYZW(m) {
 }
 
 export const quatThree = (q) => matToQuatXYZW(bodyRotationThree(q));
+
+// Kerangka Z-atas (denah arena, mesin penarik, CAD unit) -> Three: (x, z, -y).
+const Mz = [[1, 0, 0], [0, 0, 1], [0, -1, 0]];
+
+/** Matriks 9 baris-utama benda Z-atas (relatif denah arena) -> kuaternion Three untuk mesh yang dibuat pada sumbu Z-atas. */
+export function zUpQuatThree(m) {
+  return matToQuatXYZW(mul(Mz, [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]]));
+}

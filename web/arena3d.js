@@ -24,7 +24,7 @@ export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
     const { x0, y0, x1, y1 } = r.rect;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), new THREE.MeshBasicMaterial({ color: colors[r.id] ?? 0x888888, transparent: true, opacity: 0.35 }));
     m.rotation.x = -Math.PI / 2;
-    m.position.set(...arenaToThree([(x0 + x1) / 2, (y0 + y1) / 2, 0.01]));
+    m.position.set(...arenaToThree([(x0 + x1) / 2, (y0 + y1) / 2, 0.007]));
     g.add(m);
   }
   for (const z of arena.zones) {
@@ -32,7 +32,7 @@ export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
     const col = z.kind === 'pickup' ? 0x48bb78 : 0xf6e05e;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6 }));
     m.rotation.x = -Math.PI / 2;
-    m.position.set(...arenaToThree([z.center[0], z.center[1], 0.02]));
+    m.position.set(...arenaToThree([z.center[0], z.center[1], 0.009])); // di bawah rail mesin penarik (tinggi 8,6 mm ke atas)
     g.add(m);
   }
   const wallMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e0, transparent: true, opacity: 0.55 });
@@ -101,6 +101,7 @@ export class PayloadVisuals {
 
   sync(mission, pathXY = null) {
     for (const item of mission.fieldPayloads) {
+      if (item.external) continue; // beanbag di mesin penarik digambar winch3d.js
       let mesh = this.fieldMeshes.get(item.id);
       if (!mesh) {
         mesh = makePayloadMesh(item.type);
@@ -114,6 +115,7 @@ export class PayloadVisuals {
 
     const activeIds = new Set();
     for (const pl of mission.dropped) {
+      if (pl.external) continue;
       activeIds.add(pl.id);
       let mesh = this.droppedMeshes.get(pl.id);
       if (!mesh) {
@@ -130,11 +132,12 @@ export class PayloadVisuals {
       }
     }
 
-    const sig = mission.carried.map((c) => c.type).join(',');
+    const rigid = mission.carried.filter((c) => !c.external);
+    const sig = rigid.map((c) => c.type).join(',');
     if (sig !== this.lastCarriedSig) {
       this.lastCarriedSig = sig;
       while (this.cargoGroup.children.length) this.cargoGroup.remove(this.cargoGroup.children[0]);
-      mission.carried.forEach((c, i) => {
+      rigid.forEach((c, i) => {
         const m = makePayloadMesh(c.type);
         m.scale.setScalar(0.75);
         m.position.set((i % 2 === 0 ? -0.03 : 0.03), -0.05 - Math.floor(i / 2) * 0.04, 0);

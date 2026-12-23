@@ -9,8 +9,10 @@ import {
   isFloorContactAllowed,
   crossedRedLineOut,
   resolveDroneCollisions,
+  DEFAULT_WORLD_PARAMS,
 } from '../world/arena.js';
-import { spawnDroppedPayload, stepPayload } from '../world/payload.js';
+import { spawnDroppedPayload, stepPayload, REST_CRITERIA_ESTIMATE } from '../world/payload.js';
+import { WinchSystem, TYPE_OF, GROUP_OF } from '../world/winch.js';
 
 /** Generator acak deterministik Mulberry32 untuk pengacakan pesanan (M-07). */
 export function makeRng(seed = 1) {
@@ -57,11 +59,14 @@ export function createServingOrders({ preset = 'balanced', seed = 42 } = {}) {
   return orders;
 }
 
-/** Rakit massProperties dinamis dari komponen dasar + payload terpasang [F-04, PRD 6.2b]. */
+/**
+ * Rakit massProperties dinamis dari komponen dasar + payload terpasang kaku [F-04, PRD 6.2b].
+ * Payload berayun (external) tidak ikut: beratnya masuk lewat gaya kait dari world/winch.js.
+ */
 export function computeDynamicMass(baseItems, carriedPayloads) {
   const items = [
     ...baseItems,
-    ...carriedPayloads.map((p) => ({ m: p.mass_kg, r: p.mountBodyM })),
+    ...carriedPayloads.filter((p) => !p.external).map((p) => ({ m: p.mass_kg, r: p.mountBodyM })),
   ];
   return massProperties(items);
 }
@@ -76,7 +81,9 @@ export class MissionEngine {
   /**
    * arena: isi data/arena.json
    * missionCfg: isi data/mission.json
-   * opts: { capacity, tPickupS, tDropS, onePerAction, orders, cleanInsideMargin, mountBodyM, allowExcessPickup, worldOpts }
+   * opts: { capacity, tPickupS, tDropS, onePerAction, orders, cleanInsideMargin, mountBodyM, allowExcessPickup, worldOpts, winch }
+   * opts.winch: isi data/winch.json. Bila ada, beanbag diambil 6 sekaligus oleh mesin penarik + hook
+   * (tanpa t_pickup / t_drop). Bola foam dan kubus tetap memakai timer.
    */
   constructor(arena, missionCfg, opts = {}) {
     this.arena = arena;
@@ -91,6 +98,8 @@ export class MissionEngine {
       allowExcessPickup: opts.allowExcessPickup ?? false,
       worldOpts: opts.worldOpts ?? {},
     };
+    this.winch = opts.winch ? new WinchSystem(arena, opts.winch, missionCfg) : null;
+    if (this.winch) this.opts.worldOpts = { ...this.opts.worldOpts, floorZM: this.winch.gearZ };
     this.payloadSpecs = new Map(missionCfg.payloads.map((p) => [p.id, p]));
     this.ordersInput = opts.orders ?? null;
     this.reset();
@@ -178,10 +187,26 @@ export class MissionEngine {
     this.pickupZoneId = null;
     this.dropTimer = 0;
     this.dropLatch = false;
+    this.servoOpen = false;
+    this.hookedCount = 0;
+    this.hookedTimer = 0;
+    this.dockLogged = false;
     this.wasOnGround = true;
     this.prevRegion = 'launchpad';
     this.massChanged = false;
+    if (this.winch) {
+      this.winch.reset();
+      const items = this.winch.matchField(this.fieldPayloads);
+      this.winch.rig.bodies.forEach((b, i) => { b.item = items[i]; b.item.external = true; b.offTime = 0; b.dragging = false; });
+    }
   }
+
+  /** Tinggi origin drone saat mendarat di lantai datar (m). */
+  get floorZM() { return this.opts.worldOpts.floorZM ?? 0; }
+  /** Gaya/momen luar untuk physics/drone.js pada langkah berikutnya. */
+  get externalLoad() { return this.winch ? this.winch.wrench : null; }
+  /** Massa yang tergantung di hook (kg). */
+  get hangingMassKg() { return this.winch ? this.winch.rig.bodies.reduce((s, b) => s + (b.on ? b.m : 0), 0) : 0; }
 
   get unlockedFoam() { return this.deliveredGreen; }
   get unlockedCube() { return this.deliveredRed; }
@@ -210,16 +235,16 @@ export class MissionEngine {
 
   /** Pilih payload yang akan dilepas (prioritas: preferredType, lalu kecocokan zona drop saat ini, lalu pertama). */
   pickPayloadToDrop(zone, preferredType = null) {
-    if (!this.carried.length) return -1;
+    if (!this.carried.some((p) => !p.external)) return -1;
     if (preferredType) {
-      const i = this.carried.findIndex((p) => p.type === preferredType);
+      const i = this.carried.findIndex((p) => !p.external && p.type === preferredType);
       if (i >= 0) return i;
     }
     if (zone && zone.kind === 'drop' && zone.accepts) {
-      const i = this.carried.findIndex((p) => zone.accepts.includes(p.type));
+      const i = this.carried.findIndex((p) => !p.external && zone.accepts.includes(p.type));
       if (i >= 0) return i;
     }
-    return 0;
+    return this.carried.findIndex((p) => !p.external);
   }
 
   logViolation(type, detail) {
@@ -235,7 +260,7 @@ export class MissionEngine {
     const [x, y, z] = nedToArena(droneState.slice(0, 3));
     const reg = getRegionAt(this.arena, x, y);
     if (armed) return { ok: false, reason: 'harus disarm dulu' };
-    if (z > 0.08) return { ok: false, reason: 'harus mendarat di lantai' };
+    if (z > this.floorZM + 0.08) return { ok: false, reason: 'harus mendarat di lantai' };
     if (reg !== 'launchpad') return { ok: false, reason: 'ganti baterai hanya di Launchpad' };
     this.batterySwaps++;
     this.events.push({ t: this.timeS, type: 'battery_swap', detail: `swap #${this.batterySwaps}` });
@@ -249,6 +274,7 @@ export class MissionEngine {
     if (this.droneStatus[this.activeDrone] === 'active') this.droneStatus[this.activeDrone] = 'standby';
     this.activeDrone = nextIdx;
     this.droneStatus[nextIdx] = 'active';
+    if (this.winch) for (const b of this.winch.rig.bodies) if (b.item.state === 'carried') this.releaseHooked(b, false);
     this.carried = [];
     this.pickupTimer = 0;
     this.dropTimer = 0;
@@ -266,6 +292,7 @@ export class MissionEngine {
     this.massChanged = false;
     const col = resolveDroneCollisions(prevDroneState, nextDroneState, this.arena, this.opts.worldOpts);
     const xState = col.state;
+    if (this.winch) this.applyDock(prevDroneState, xState, col);
 
     if (!this.started && actions.armed) this.started = true;
     if (this.started && !this.finished) {
@@ -341,10 +368,13 @@ export class MissionEngine {
     }
 
     // 6. Pickup timer [M-01, M-02, M-04]
+    const useWinch = this.winch !== null && zone?.id === 'pickup_pantry';
+    if (useWinch && actions.pickup && !this.finished) this.pullBeanbags(actions.preferredPickupType);
     const canPickupHere =
       !this.finished &&
       actions.pickup &&
       zone &&
+      !useWinch &&
       zone.kind === 'pickup' &&
       this.carried.length < this.opts.capacity &&
       this.findEligibleFieldPayload(zone.id, actions.preferredPickupType) !== null;
@@ -379,8 +409,9 @@ export class MissionEngine {
 
     // 7. Drop timer [M-01, M-03, M-08, M-09]
     if (!actions.drop) this.dropLatch = false;
-    const airborne = !col.onGround && az > 0.05;
-    const wantDrop = !this.finished && actions.drop && (!this.opts.onePerAction || !this.dropLatch) && this.carried.length > 0;
+    const airborne = !col.onGround && az > this.floorZM + 0.05;
+    if (this.winch) this.stepWinch(dt, xState, { airborne, region, zone, actions });
+    const wantDrop = !this.finished && actions.drop && (!this.opts.onePerAction || !this.dropLatch) && this.carried.some((p) => !p.external);
     if (wantDrop && (airborne || actions.allowGroundDropForTest)) {
       this.dropTimer += dt;
       if (this.dropTimer >= this.opts.tDropS) {
@@ -408,7 +439,7 @@ export class MissionEngine {
 
     // 8. Integrasi payload terlepas dan skoring saat berhenti [M-08, S-01]
     for (const pl of this.dropped) {
-      if (!pl.resting) {
+      if (!pl.resting && !pl.external) {
         stepPayload(pl, this.arena, dt, this.opts.worldOpts);
       }
       if (pl.resting && !pl.scored) {
@@ -418,6 +449,112 @@ export class MissionEngine {
     }
 
     return { state: xState, collision: col, massChanged: this.massChanged };
+  }
+
+  // ---- Mesin penarik beanbag (hanya bila opts.winch) ----
+  /** Kontak unit dengan TOP BASE; dipakai setelah tabrakan arena agar aturan lantai/crash tetap satu jalur. */
+  applyDock(prev, x, col) {
+    const c = this.winch.constrainUnit(prev, x);
+    if (!this.winch.inFunnel) this.dockLogged = false;
+    if (!c.onGround) return;
+    col.onGround = true;
+    col.impactSpeed = Math.max(col.impactSpeed, c.impact);
+    if (c.impact > (this.opts.worldOpts.floorCrashSpeedMps ?? DEFAULT_WORLD_PARAMS.floorCrashSpeedMps.value)) {
+      col.crashed = true;
+      col.crashReason = col.crashReason ?? 'dock_crash';
+    }
+    if (this.winch.docked && !this.dockLogged) {
+      this.dockLogged = true;
+      this.events.push({ t: this.timeS, type: 'dock', detail: 'unit terbang parkir di TOP BASE' });
+    }
+  }
+
+  /** Minta 6 beanbag satu warna. Tanpa preferensi: lanjutkan warna yang sedang ditarik, lalu hijau, lalu merah. */
+  pullBeanbags(preferredType = null) {
+    const w = this.winch;
+    const type = GROUP_OF[preferredType] ? preferredType
+      : ['green_beanbag', 'red_beanbag'].find((t) => w.available(t) && w.progress(t) > 0)
+        ?? ['green_beanbag', 'red_beanbag'].find((t) => w.available(t));
+    if (!type) return { ok: false, reason: 'beanbag habis' };
+    const fresh = w.motor === 0;
+    const r = w.pull(type);
+    if (r.ok && fresh && w.motor) this.events.push({ t: this.timeS, type: 'winch', detail: `motor ${w.motor > 0 ? 'CW' : 'CCW'} menarik 6 ${type}` });
+    return r;
+  }
+
+  releaseHooked(b, airborne) {
+    const item = b.item;
+    item.state = 'dropped';
+    this.carried = this.carried.filter((c) => c.id !== item.id);
+    this.dropped.push({
+      id: item.id, type: item.type, mass_kg: item.mass_kg, external: true, body: b,
+      p: this.winch.frame.posToNed(b.p), v: this.winch.frame.vecToNed(b.v),
+      radius_m: this.winch.rig.footprintRadius(b), releasedAirborne: airborne, resting: false, scored: false,
+    });
+  }
+
+  stepWinch(dt, x, { airborne, region, zone, actions }) {
+    const w = this.winch, rig = w.rig;
+    const hooked = this.carried.some((p) => p.external);
+    if (hooked && actions.drop && airborne && !this.finished && (!this.opts.onePerAction || !this.dropLatch)) {
+      // servo dibuka selama perintah lepas; one_per_action membuka satu hook per aksi
+      if (w.openTimer <= 0 || !this.opts.onePerAction) {
+        const n = w.open(this.opts.onePerAction);
+        if (n && !this.servoOpen) this.events.push({ t: this.timeS, type: 'servo', detail: `hook dibuka, ${n} payload dilepas` });
+        this.servoOpen = true;
+        if (this.opts.onePerAction) this.dropLatch = true;
+      }
+    }
+    if (w.openTimer <= 0) this.servoOpen = false;
+
+    w.step(dt, x, actions.cgBodyM ?? [0, 0, 0]);
+
+    const ready = w.readyGroup();
+    const lifting = ready !== 0 && -x[2] > w.dockZ + 0.2;
+    let picked = 0;
+    for (const b of rig.bodies) {
+      const item = b.item;
+      if (item.state === 'field' && b.on && !b.floor && airborne) {
+        item.state = 'carried';
+        b.offTime = 0;
+        this.carried.push({ id: item.id, type: item.type, mass_kg: item.mass_kg, mountBodyM: [...this.opts.mountBodyM], external: true });
+        picked++;
+      } else if (item.state === 'carried') {
+        b.offTime = b.on ? 0 : b.offTime + dt;
+        if (b.offTime > 0.05) {
+          if (!this.servoOpen) this.events.push({ t: this.timeS, type: 'payload_lost', detail: `${item.type} lepas dari hook tanpa perintah` });
+          this.releaseHooked(b, airborne);
+        } else if (b.floor && region !== 'pantry' && !isFloorContactAllowed(this.arena, this.allowedFloorIds, ...w.bodyArenaXY(b))) {
+          if (!b.dragging) this.logViolation('payload_drag', `${item.type} menyentuh lantai di ${zone?.id ?? region ?? 'luar zona'}`);
+          b.dragging = true;
+        } else if (!b.floor) b.dragging = false;
+      }
+    }
+    // Hook menangkap dalam selang milidetik; dicatat sebagai satu kejadian
+    this.hookedCount += picked;
+    this.hookedTimer = picked ? 0.1 : this.hookedTimer - dt;
+    if (this.hookedCount && this.hookedTimer <= 0) {
+      this.events.push({ t: this.timeS, type: 'pickup', detail: `${this.hookedCount} beanbag terkait di hook` });
+      this.hookedCount = 0;
+    }
+    if (lifting) {
+      w.lifted[ready] = true;
+      const left = rig.bodies.filter((b) => b.g === ready && b.item.state === 'field').length;
+      if (left) this.events.push({ t: this.timeS, type: 'pickup_missed', detail: `${left} ${TYPE_OF[ready]} tertinggal di pusat` });
+    }
+
+    for (const pl of this.dropped) {
+      if (!pl.external || pl.resting) continue;
+      const b = pl.body;
+      pl.p = w.frame.posToNed(b.p);
+      pl.v = w.frame.vecToNed(b.v);
+      if (b.rest >= (this.opts.worldOpts.restTimeS ?? REST_CRITERIA_ESTIMATE.timeS)) {
+        pl.radius_m = rig.footprintRadius(b);
+        pl.resting = true;
+        b.asleep = true;
+        b.on = false;
+      }
+    }
   }
 
   scoreSettledPayload(pl) {

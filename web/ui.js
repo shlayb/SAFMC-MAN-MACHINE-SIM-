@@ -6,8 +6,11 @@ import { BATTERY_PRESETS } from '../src/analysis/benchmark.js';
 
 export { BATTERY_PRESETS };
 
-export function createDefaultSettings(controlCfg, missionCfg) {
+export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
+  const massRefKg = winchCfg.flying_unit.mass_kg.value; // massa unit terbang (estimasi) dari data/winch.json
   return {
+    useWinch: true, // beanbag lewat mesin penarik + hook; mati = cara lama t_pickup per beanbag
+    massRefKg,
     // Misi & Arena
     capacity: missionCfg.capacity.payloads_per_trip.value ?? 6,
     tPickupS: missionCfg.timing.t_pickup_s.value,
@@ -35,7 +38,7 @@ export function createDefaultSettings(controlCfg, missionCfg) {
 
     // Drone, Baterai & Lingkungan (sintetis)
     batteryPreset: 'synth_1500',
-    droneBaseMassKg: 0.80,
+    droneBaseMassKg: massRefKg,
     capacityAh: 1.5,
     rInt: 0.02,
     tauM: 0.03,
@@ -101,11 +104,12 @@ function selectCtrl(id, label, tag, val, options) {
     </div>`;
 }
 
-export function buildSettingsUI(container, draft, onLiveChange) {
+export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
   container.innerHTML = `
     <div class="tab-pane active" data-pane="misi">
       <div class="sec-title">Payload &amp; Timer</div>
-      ${rangeCtrl('capacity', 'Kapasitas angkut', ['est', 'TBD'], draft.capacity, 1, 6, 1, ' item')}
+      ${checkCtrl('useWinch', 'Mesin penarik beanbag (6 sekaligus)', ['est', 'izin TBD'], draft.useWinch)}
+      ${rangeCtrl('capacity', 'Kapasitas angkut bola/kubus', ['est', 'TBD'], draft.capacity, 1, 6, 1, ' item')}
       ${rangeCtrl('tPickupS', 'Waktu pickup (t_pickup)', ['est', 'estimasi'], draft.tPickupS, 0.5, 10, 0.5, ' s')}
       ${rangeCtrl('tDropS', 'Waktu drop (t_drop)', ['est', 'estimasi'], draft.tDropS, 0.2, 5, 0.2, ' s')}
       ${checkCtrl('onePerAction', 'Lepas 1 per aksi (one_per_action)', ['atr', 'v1.0 OFF'], draft.onePerAction)}
@@ -198,12 +202,13 @@ export function buildSettingsUI(container, draft, onLiveChange) {
   `;
 
   const updateMtow = () => {
-    const worstPayloadKg = draft.capacity * 0.085; // beban terberat = beanbag 85 g
-    const res = validateMTOW(draft.droneBaseMassKg, 0, 0, worstPayloadKg, 2.5);
+    const n = draft.useWinch ? 6 : draft.capacity; // hook selalu membawa 6 beanbag
+    const worstPayloadKg = n * 0.085; // beban terberat = beanbag 85 g
+    const res = validateMTOW(draft.droneBaseMassKg, 0, draft.useWinch ? 6 * carrierKg : 0, worstPayloadKg, 2.5);
     const el = container.querySelector('#mtow-preview');
     if (!el) return;
     el.className = `mtow-box ${res.ok ? 'ok' : 'over'}`;
-    el.textContent = `MTOW penuh (${draft.capacity}x85g): ${res.totalKg.toFixed(3)} / 2.500 kg ${res.ok ? '✓ AMAN' : '✗ MELEBIHI BATAS'}`;
+    el.textContent = `MTOW penuh (${n}x85g${draft.useWinch ? ' + carrier' : ''}): ${res.totalKg.toFixed(3)} / 2.500 kg ${res.ok ? '✓ AMAN' : '✗ MELEBIHI BATAS'}`;
   };
   updateMtow();
 
@@ -214,6 +219,11 @@ export function buildSettingsUI(container, draft, onLiveChange) {
     const handler = () => {
       if (el.type === 'checkbox') {
         draft[key] = el.checked;
+        if (key === 'useWinch') {
+          draft.droneBaseMassKg = Number(((draft.useWinch ? draft.massRefKg : 0.80) + (BATTERY_PRESETS[draft.batteryPreset]?.massDeltaKg ?? 0)).toFixed(2));
+          container.querySelector('#s-droneBaseMassKg').value = draft.droneBaseMassKg;
+          container.querySelector('#v-droneBaseMassKg').textContent = `${draft.droneBaseMassKg} kg`;
+        }
       } else if (el.type === 'range' || el.type === 'number') {
         draft[key] = Number(el.value);
         const vEl = container.querySelector(`#v-${key}`);
@@ -225,7 +235,7 @@ export function buildSettingsUI(container, draft, onLiveChange) {
           if (pr) {
             draft.capacityAh = pr.capacityAh;
             draft.rInt = pr.rInt;
-            draft.droneBaseMassKg = Number((0.80 + pr.massDeltaKg).toFixed(2));
+            draft.droneBaseMassKg = Number(((draft.useWinch ? draft.massRefKg : 0.80) + pr.massDeltaKg).toFixed(2));
             for (const k of ['capacityAh', 'rInt', 'droneBaseMassKg']) {
               const inp = container.querySelector(`#s-${k}`);
               const vEl = container.querySelector(`#v-${k}`);

@@ -30,6 +30,17 @@ export const HUMAN_PILOT_ESTIMATE = {
   pickupAltM: 0.50,           // hover rendah di zona pickup (menghindari sentuh lantai di luar zona)
   dropAltM: 0.55,             // hover rendah saat lepas payload (mengurangi pantulan)
   maxTiltCmdDeg: 28,          // kemiringan maksimal yang dipakai pilot dalam ruangan
+  // Alur beanbag dengan mesin penarik (parkir di TOP BASE, kait 6 sekaligus)
+  precisionGain: 0.5,         // gain posisi (1/s) saat hover presisi; lebih rendah = tanpa ayunan
+  precisionBrakeMps2: 0.7,    // perlambatan saat mendekati dok atau zona lepas
+  dockHoverAltM: 0.42,        // hover di atas TOP BASE sebelum turun
+  dockTolM: 0.03,             // salah posisi yang diterima sebelum turun (corong menangkap ~0,045 m)
+  dockTolYawDeg: 2,           // salah arah hidung yang diterima; pengait aman sampai +-2 derajat (tests/winch.test.js)
+  dockDescendMps: 0.22,       // laju turun ke dok
+  liftMps: 0.30,              // laju naik saat hook menarik 6 beanbag
+  carrySpeedMps: 2.0,         // batas kecepatan saat payload berayun di hook
+  carryTiltDeg: 15,           // batas kemiringan saat payload berayun di hook
+  releaseHoldS: 0.6,          // tunggu ayunan mereda sebelum hook dibuka
   source: 'estimasi',
 };
 
@@ -83,6 +94,7 @@ export class VirtualPilot {
     this.altholdDeadband = controlCfg.althold?.alt_hold_deadband?.value ?? 50;
     this.altholdMaxClimbMps = (controlCfg.althold?.climb_rate_cms?.value ?? 200) / 100;
     this.nominalHoverThr = opts.hoverThrottle01 ?? 0.33; // estimasi awal; adaptif via hoverTrim
+    this.unitMassKg = opts.unitMassKg ?? 1.0; // untuk perkiraan throttle saat beanbag tergantung di hook
     this.expoRP = controlCfg.rc.rc_expo.value;
     this.expoY = controlCfg.rc.rc_yaw_expo.value;
     this.maxAngleDeg = controlCfg.angle_horizon.max_angle_deg.value;
@@ -163,8 +175,33 @@ export class VirtualPilot {
     const redStillNeeded = Math.max(0, totalNeeded('cube_beanbag') - mission.availableUnlockedToTake('cube_beanbag') - carriedCount('cube_beanbag') - carriedCount('red_beanbag'));
     const fieldGreen = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'green_beanbag').length;
     const fieldRed = mission.fieldPayloads.filter((p) => p.state === 'field' && p.type === 'red_beanbag').length;
-    const wantGreen = greenStillNeeded > 0 && fieldGreen > 0;
-    const wantRed = redStillNeeded > 0 && fieldRed > 0;
+    // Dengan mesin penarik, satu trip pantry = 6 beanbag satu warna, jadi hook harus kosong dulu
+    const winch = mission.winch ?? null;
+    const hookFree = !winch || !mission.carried.some((p) => p.external);
+    const wantGreen = greenStillNeeded > 0 && fieldGreen > 0 && hookFree && (!winch || winch.available('green_beanbag'));
+    const wantRed = redStillNeeded > 0 && fieldRed > 0 && hookFree && (!winch || winch.available('red_beanbag'));
+    const pantryTask = (pType) => {
+      const z = zoneById('pickup_pantry');
+      if (winch) {
+        return {
+          kind: 'winch', stage: 'approach', timer: 0,
+          zoneId: z.id,
+          targetXY: [...winch.frame.center],
+          altM: this.params.dockHoverAltM,
+          payloadType: pType,
+          label: `menuju TOP BASE untuk 6 ${pType}`,
+        };
+      }
+      return {
+        kind: 'pickup',
+        zoneId: z.id,
+        targetXY: [...z.center],
+        altM: this.params.pickupAltM,
+        payloadType: pType,
+        count: 1,
+        label: `ambil ${pType} di Pantry`,
+      };
+    };
 
     // Pilih warna beanbag di pantry sesuai strategi
     const pickPantryType = () => {
@@ -172,6 +209,7 @@ export class VirtualPilot {
       if (wantGreen && !wantRed) return 'green_beanbag';
       if (wantRed && !wantGreen) return 'red_beanbag';
       if (this.strategy === 'red_first') return 'red_beanbag';
+      if (winch) return this.strategy === 'mixed_oven_first' ? 'red_beanbag' : 'green_beanbag'; // satu warna per angkut, tidak bisa campur
       if (this.strategy === 'mixed_ice_first') {
         return carriedCount('green_beanbag') <= carriedCount('red_beanbag') ? 'green_beanbag' : 'red_beanbag';
       }
@@ -184,18 +222,7 @@ export class VirtualPilot {
     // 1b. Jika masih di sisi pantry/launchpad (y < 5), penuhi kapasitas beanbag dulu sebelum keluar red line
     if (droneXY[1] < 5 && mission.trips < mission.maxTrips && freeSlots > 0) {
       const pType = pickPantryType();
-      if (pType) {
-        const z = zoneById('pickup_pantry');
-        return {
-          kind: 'pickup',
-          zoneId: z.id,
-          targetXY: [...z.center],
-          altM: this.params.pickupAltM,
-          payloadType: pType,
-          count: 1,
-          label: `ambil ${pType} di Pantry`,
-        };
-      }
+      if (pType) return pantryTask(pType);
     }
 
     // 2. Jika membawa foam_ball atau cube_beanbag -> antar ke serving counter terdekat yang butuh
@@ -299,18 +326,7 @@ export class VirtualPilot {
     // 8. Kembali ke pantry untuk mengambil beanbag berikutnya (jika trip < maxTrips)
     if (mission.trips < mission.maxTrips && freeSlots > 0) {
       const pType = pickPantryType();
-      if (pType) {
-        const z = zoneById('pickup_pantry');
-        return {
-          kind: 'pickup',
-          zoneId: z.id,
-          targetXY: [...z.center],
-          altM: this.params.pickupAltM,
-          payloadType: pType,
-          count: 1,
-          label: `ambil ${pType} di Pantry`,
-        };
-      }
+      if (pType) return pantryTask(pType);
     }
 
     // Selesai / tidak ada tugas tersisa -> pulang
@@ -321,6 +337,56 @@ export class VirtualPilot {
       altM: 0.4,
       label: 'pulang ke Launchpad',
     };
+  }
+
+  /**
+   * Urutan ambil beanbag dengan mesin penarik: hover -> turun ke TOP BASE -> disarm & motor menarik 6 beanbag
+   * -> arm -> naik pelan sehingga hook masuk ke oval. Mengembalikan { rc, actions } saat motor drone mati,
+   * atau { targetAlt, yaw, speedLimit } untuk diteruskan ke kendali terbang.
+   */
+  stepWinchTask(mission, dt, s) {
+    const t = this.task, w = mission.winch, P = this.params;
+    const say = (stage, text) => { t.stage = stage; t.timer = 0; this.statusText = text; };
+    const grounded = (arm, pickup) => {
+      this.stick = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000 };
+      return {
+        rc: { ...this.stick, arm, kill: false, linkOk: true, mode: 'angle', altMode: this.altMode },
+        actions: { pickup, drop: false, preferredPickupType: t.payloadType },
+        status: this.statusText,
+      };
+    };
+    const yaw = w.alignedYaw(s.psi);
+    t.timer += dt;
+
+    if (t.stage === 'approach') {
+      if (s.dist > 0.9) { t.timer = 0; return { targetAlt: P.cruiseAltM }; }
+      const steady = s.dist < P.dockTolM && s.speed < 0.12 && Math.abs(s.z - P.dockHoverAltM) < 0.12
+        && Math.abs(wrapPi(yaw - s.psi)) < (P.dockTolYawDeg * Math.PI) / 180;
+      if (!steady) t.timer = 0;
+      if (t.timer > 0.25) { t.altRef = s.z; say('descend', 'turun ke TOP BASE'); }
+      return { targetAlt: P.dockHoverAltM, yaw };
+    }
+    if (t.stage === 'descend') {
+      if (w.docked) { say('pull', `parkir, spool menarik 6 ${t.payloadType}`); return grounded(false, true); }
+      const missed = !w.inFunnel && s.z < w.funnel.topZ + 0.03 && s.dist > w.funnel.captureR - 0.003;
+      if (missed || t.timer > 6) { say('approach', 'meleset, naik dan coba lagi'); return { targetAlt: P.dockHoverAltM, yaw }; }
+      t.altRef = Math.max(0, t.altRef - P.dockDescendMps * dt);
+      return { targetAlt: t.altRef, yaw };
+    }
+    if (t.stage === 'pull') {
+      const ready = w.readyGroup() !== 0;
+      if (!ready) t.timer = 0;
+      if (t.timer > 0.3) say('arm', 'beanbag di pusat, arm lagi');
+      return grounded(false, !ready);
+    }
+    if (t.stage === 'arm') {
+      if (t.timer > 0.1) { t.altRef = s.z; say('lift', 'naik, hook masuk ke pengait'); }
+      return grounded(true, false);
+    }
+    // lift
+    t.altRef = Math.min(P.cruiseAltM, t.altRef + P.liftMps * dt);
+    if (s.z > 0.7 || t.timer > 8) this.task = null; // lanjut mengantar; yang tertinggal dicatat MissionEngine
+    return { targetAlt: t.altRef, yaw };
   }
 
   /** Konversi throttle motor 0..1 ke raw PWM stick (1000..2000). */
@@ -419,6 +485,9 @@ export class VirtualPilot {
     let dropCmd = false;
     let prefPick = null;
     let prefDrop = null;
+    let holdYaw = null;
+    const carrying = mission?.winch ? mission.carried.some((p) => p.external) : false;
+    const floorZ = mission?.floorZM ?? 0;
 
     if (this.phase === 'takeoff') {
       goalXY = [axTrue, ayTrue];
@@ -462,6 +531,11 @@ export class VirtualPilot {
         if (!mission.dropped.some((p) => !p.resting)) {
           this.task = null;
         }
+      } else if (this.task.kind === 'winch') {
+        const r = this.stepWinchTask(mission, dt, { dist: distGoal, speed: horizSpd, z: azTrue, psi: psiTrue });
+        if (r.rc) return r;
+        targetAlt = r.targetAlt;
+        holdYaw = r.yaw ?? null;
       } else if (this.task.kind === 'pickup') {
         const beforeCount = mission.carried.length;
         if (distGoal < 0.85 && azTrue <= this.task.altM + 0.45 && horizSpd < 0.7) {
@@ -478,18 +552,20 @@ export class VirtualPilot {
           }
         }
       } else if (this.task.kind === 'drop') {
-        const tolXY = this.task.zoneId.startsWith('serving_') ? 0.18 : 0.35;
+        // 6 beanbag jatuh melingkar (radius ~0,26 m) di zona 1,4 m, jadi posisi harus lebih tepat
+        const tolXY = this.task.zoneId.startsWith('serving_') ? 0.18 : carrying ? 0.2 : 0.35;
         const hasType = mission.carried.some((p) => p.type === this.task.payloadType);
         if (!hasType) {
           this.task = null;
         } else if (distGoal < tolXY && Math.abs(azTrue - this.task.altM) < 0.25 && horizSpd < 0.28) {
-          dropCmd = true;
+          this.holdTimer += dt;
+          dropCmd = !carrying || this.holdTimer > this.params.releaseHoldS;
           prefDrop = this.task.payloadType;
-        }
+        } else this.holdTimer = 0;
       } else if (this.task.kind === 'return_home') {
         if (distGoal < 0.6 && horizSpd < 0.4) {
           targetAlt = 0.0;
-          if (azTrue <= 0.06) {
+          if (azTrue <= floorZ + 0.06) {
             if (this.task.forSwap) {
               this.phase = 'swapping';
               this.swapTimer = 0;
@@ -519,18 +595,23 @@ export class VirtualPilot {
     const vz = delayed.v[2] + this.ouVel[2] * 0.5 * focusScale;
     const psi = delayed.psi;
 
+    // Dok dan lepas beanbag butuh hover presisi; tugas lain memakai gain lama
+    const precise = this.task?.kind === 'winch' || (carrying && this.task?.kind === 'drop');
+    const hoverGain = precise ? this.params.precisionGain : 0.95;
+
     let targetPt = goalXY;
     let desiredSpd = 0;
     let lookYaw = psi;
 
     if (this.path.length >= 2 && distToGoal > 0.45) {
-      // Maju indeks terdekat
-      while (this.pathIdx < this.path.length - 1) {
-        const dCur = Math.hypot(this.path[this.pathIdx][0] - px, this.path[this.pathIdx][1] - py);
-        const dNxt = Math.hypot(this.path[this.pathIdx + 1][0] - px, this.path[this.pathIdx + 1][1] - py);
-        if (dNxt <= dCur) this.pathIdx++;
-        else break;
+      // Maju ke titik terdekat dalam ~2 m di depan. Mencari berjendela, bukan satu-satu: di belokan tajam titik
+      // sesudah ujung belokan menjauh dulu sebelum mendekat, sehingga indeks bisa macet dan drone berbalik arah.
+      let best = this.pathIdx, bestD = Infinity;
+      for (let i = this.pathIdx; i < Math.min(this.path.length, this.pathIdx + 7); i++) {
+        const d = Math.hypot(this.path[i][0] - px, this.path[i][1] - py);
+        if (d <= bestD) { bestD = d; best = i; }
       }
+      this.pathIdx = best;
       // Titik look-ahead ~1.1 m di depan pada jalur
       const lookAhead = clamp(0.8 + 0.35 * Math.hypot(vx, vy), 0.7, 1.5);
       let li = this.pathIdx;
@@ -552,9 +633,9 @@ export class VirtualPilot {
       const turnFactor = clamp(1 - turnAngle / (Math.PI * 0.55), 0.35, 1.0);
       const dWall = this.planner.wallDistance(px, py);
       const wallFactor = clamp((dWall - 0.5) / 1.0, 0.45, 1.0);
-      const maxCruise = this.params.cruiseSpeedMps * this.runSpeedScale;
+      const maxCruise = Math.min(this.params.cruiseSpeedMps, carrying ? this.params.carrySpeedMps : Infinity) * this.runSpeedScale;
       const curveSpd = this.params.cornerSpeedMps + (maxCruise - this.params.cornerSpeedMps) * turnFactor * wallFactor;
-      const brakeSpd = Math.sqrt(2 * 1.4 * Math.max(0, distToGoal - 0.1));
+      const brakeSpd = Math.sqrt(2 * (precise ? this.params.precisionBrakeMps2 : 1.4) * Math.max(0, distToGoal - 0.1));
       desiredSpd = Math.min(curveSpd, brakeSpd);
 
       // FPV look-ahead yaw: hidung mengarah ke depan lintasan
@@ -567,22 +648,25 @@ export class VirtualPilot {
     } else {
       // Hover & penempatan halus di target
       targetPt = goalXY;
-      desiredSpd = Math.min(1.2, distToGoal * 1.3);
+      desiredSpd = Math.min(1.2, distToGoal * (precise ? hoverGain : 1.3));
     }
+
+    if (holdYaw !== null) lookYaw = holdYaw;
 
     // 5. Kendali luar kaskade posisi -> kecepatan -> percepatan dunia (Arena x=E, y=N)
     // Ditala agar tetap stabil dengan tunda reaksi manusia (~120 ms) + lag Angle mode INAV
     const ex = targetPt[0] - px;
     const ey = targetPt[1] - py;
     const ed = Math.hypot(ex, ey);
-    const vHover = Math.min(desiredSpd, ed * 0.95);
+    const vHover = Math.min(desiredSpd, ed * hoverGain);
     const vDesX = ed > 0.02 ? (ex / ed) * (distToGoal > 0.6 ? desiredSpd : vHover) : 0;
     const vDesY = ed > 0.02 ? (ey / ed) * (distToGoal > 0.6 ? desiredSpd : vHover) : 0;
 
     const kv = 1.35;
     let aE = kv * (vDesX - vx);
     let aN = kv * (vDesY - vy);
-    const aMax = 9.80665 * Math.tan((this.params.maxTiltCmdDeg * Math.PI) / 180);
+    const maxTiltDeg = Math.min(this.params.maxTiltCmdDeg, carrying ? this.params.carryTiltDeg : Infinity);
+    const aMax = 9.80665 * Math.tan((maxTiltDeg * Math.PI) / 180);
     const aHoriz = Math.hypot(aE, aN);
     if (aHoriz > aMax) {
       aE = (aE / aHoriz) * aMax;
@@ -623,12 +707,13 @@ export class VirtualPilot {
         rawThrTargetUs = clamp(rcMidRaw + sign * (this.altholdDeadband + 15 + mag), 1000, 2000);
       }
     } else {
-      const vzDes = clamp(ez * 1.2, -1.4, 1.4);
+      // unit bercorong lebih rendah 10 cm dari pusatnya, jadi turun lebih pelan agar tidak menyentuh lantai
+      const vzDes = mission?.winch ? clamp(ez * 0.9, -0.5, 1.0) : clamp(ez * 1.2, -1.4, 1.4);
       const azCmd = clamp(1.9 * (vzDes - vz), -4.0, 5.5);
-      if (targetAlt > 0.1) {
+      if (targetAlt > 0.1 && (!mission?.winch || Math.abs(ez) < 0.25)) { // unit terbang: trim hanya saat dekat target, agar tidak windup ketika pindah ketinggian
         this.hoverTrim = clamp(this.hoverTrim + ez * 0.04 * dt, -0.08, 0.3);
       }
-      const hoverEst = this.nominalHoverThr + this.hoverTrim;
+      const hoverEst = this.nominalHoverThr * Math.sqrt(1 + (mission?.hangingMassKg ?? 0) / this.unitMassKg) + this.hoverTrim;
       const thrustRatio = Math.max(0.08, (9.80665 + azCmd) / (9.80665 * cosTilt));
       const thr01 = clamp(hoverEst * Math.sqrt(thrustRatio), 0.12, 0.88);
       rawThrTargetUs = this.throttle01ToRawUs(thr01);

@@ -117,6 +117,7 @@ export function tiltAngleDeg(q) {
 
 /**
  * Terapkan kontak lantai dan tabrakan dinding pada state fisika 18 angka (in-place pada salinan).
+ * opts.floorZM: tinggi origin drone saat menyentuh lantai (default 0; unit terbang bercorong lebih tinggi).
  * Mengembalikan { state, onGround, wallCollision, crashed, crashReason, impactSpeed, overflies }.
  */
 export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
@@ -127,6 +128,7 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
   const floorCrashV = opts.floorCrashSpeedMps ?? DEFAULT_WORLD_PARAMS.floorCrashSpeedMps.value;
   const wallCrashV = opts.wallCrashSpeedMps ?? DEFAULT_WORLD_PARAMS.wallCrashSpeedMps.value;
   const maxTilt = opts.maxLandingTiltDeg ?? DEFAULT_WORLD_PARAMS.maxLandingTiltDeg.value;
+  const floorZ = opts.floorZM ?? 0;
   const [W, H] = arena.size_m.value;
 
   const prevXY = [prevX[1], prevX[0]];
@@ -214,17 +216,17 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
   // 3. Overfly dinding (saat di atas tinggi dinding)
   const overflies = detectWallOverflies(prevXY, [ax, ay], az, arena, wallHeight);
 
-  // 4. Kontak lantai (z <= 0)
-  if (az <= 0) {
+  // 4. Kontak lantai (z <= floorZ, default 0)
+  if (az <= floorZ) {
     onGround = true;
     const vDown = -vz;
     const tilt = tiltAngleDeg([x[6], x[7], x[8], x[9]]);
     if (vDown > impactSpeed) impactSpeed = vDown;
-    if (vDown > floorCrashV || (tilt > maxTilt && prevX[2] < -0.05)) {
+    if (vDown > floorCrashV || (tilt > maxTilt && prevX[2] < -0.05 - floorZ)) {
       crashed = true;
       crashReason = crashReason ?? 'floor_crash';
     }
-    az = 0;
+    az = floorZ;
     if (vz < 0) vz = 0;
     // gesekan lantai: hentikan gerak horizontal dan sudut saat mendarat
     vx = 0;

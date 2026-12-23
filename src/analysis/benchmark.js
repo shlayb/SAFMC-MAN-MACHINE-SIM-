@@ -9,6 +9,7 @@ import { makeCfg } from '../data/synthetic.js';
 import { arenaToNed } from '../world/arena.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../mission/engine.js';
 import { VirtualPilot } from '../pilot/virtualPilot.js';
+import { flyingUnitItem } from '../world/winch.js';
 
 export const BATTERY_PRESETS = {
   synth_1500: { label: 'Sintetis 6S 1500mAh (default)', cellsSeries: 6, capacityAh: 1.5, rInt: 0.02, massDeltaKg: 0.0, source: 'sintetis' },
@@ -17,11 +18,12 @@ export const BATTERY_PRESETS = {
   est_5000: { label: 'Estimasi EVE 50PL 6S 5000mAh (berat)', cellsSeries: 6, capacityAh: 5.0, rInt: 0.035, massDeltaKg: +0.26, source: 'estimasi' },
 };
 
-function makeSimPhysics(batteryKey = 'synth_1500', baseMassKg = 0.80) {
+/** winch: isi data/winch.json; bila ada, massa dan inersia dasar memakai unit terbang (drone + corong + servo + hook). */
+function makeSimPhysics(batteryKey = 'synth_1500', winch = null, baseMassKg = winch ? winch.flying_unit.mass_kg.value : 0.80) {
   const pr = BATTERY_PRESETS[batteryKey] ?? BATTERY_PRESETS.synth_1500;
   const totalBase = Number((baseMassKg + pr.massDeltaKg).toFixed(3));
   const massRatio = totalBase / 0.80;
-  const baseItems = [{
+  const baseItems = winch ? [flyingUnitItem(winch, totalBase)] : [{
     m: totalBase,
     r: [0, 0, 0],
     J: [2e-3 * massRatio, 0, 0, 0, 2e-3 * massRatio, 0, 0, 0, 3.5e-3 * massRatio],
@@ -49,6 +51,7 @@ function setupEpisode(opts) {
     orders = createServingOrders({ preset: 'balanced' }),
     maxSimTimeS = missionCfg.timing.mission_s.value,
     human = {},
+    winch = null, // isi data/winch.json: beanbag diambil mesin penarik + hook, bukan t_pickup
   } = opts;
 
   const ctl = structuredClone(control);
@@ -58,7 +61,7 @@ function setupEpisode(opts) {
   }
   const DT = ctl.looptime_us.value * 1e-6; // 2000 Hz
   const PILOT_DIV = 20; // 100 Hz
-  const { cfg, baseItems } = makeSimPhysics(battery);
+  const { cfg, baseItems } = makeSimPhysics(battery, winch);
   const hoverSol = hoverSolution(cfg, 1.0);
   const fc = new FlightController(ctl, DT);
   const mission = new MissionEngine(arena, missionCfg, {
@@ -66,6 +69,7 @@ function setupEpisode(opts) {
     tPickupS,
     tDropS,
     orders,
+    winch,
   });
   const pilot = new VirtualPilot(arena, ctl, {
     seed,
@@ -74,9 +78,10 @@ function setupEpisode(opts) {
     tSwapS,
     allowBatterySwap: true,
     hoverThrottle01: hoverSol.throttle,
+    unitMassKg: cfg.mass.m,
     human,
   });
-  const x0 = initialState({ p: arenaToNed([...arena.launchpad_start.pos, 0]) });
+  const x0 = initialState({ p: arenaToNed([...arena.launchpad_start.pos, mission.floorZM]) });
   const maxScore = orders.reduce((s, o) => {
     const f = o.needs.foam_ball ?? 0;
     const c = o.needs.cube_beanbag ?? 0;
@@ -109,7 +114,7 @@ function advanceEpisodeChunk(st, maxSteps) {
       v: st.x.slice(IDX.v, IDX.v + 3),
     });
     const prevX = st.x;
-    st.x = step(st.x, { throttle: fcOut.throttle }, cfg, DT);
+    st.x = step(st.x, { throttle: fcOut.throttle, ...mission.externalLoad }, cfg, DT);
     if (st.stepIdx % 20 === 0) {
       const pwr = powerState(st.x, cfg);
       st.mahUsed += (pwr.I * DT * 20 * 1000) / 3600;

@@ -11,7 +11,8 @@
 //   battery { cellsSeries, capacityAh, rInt, ocvTable, efficiency, avionicsA? }
 //   aero    { rho, cdA: [x,y,z] (m^2, sumbu body), kRotor }
 //   g       percepatan gravitasi (m/s^2)
-// Input u: { throttle: [4] (0..1), wind?: [3] (world, m/s) }; throttle konstan selama satu langkah.
+// Input u: { throttle: [4] (0..1), wind?: [3] (world, m/s), force?: [3] (world NED, N), moment?: [3] (body FRD terhadap CG, N m) };
+// semua konstan selama satu langkah. force/moment = reaksi payload yang berayun (world/winch.js).
 //
 // Belum ada: kontak lantai/tabrakan, f(J_adv), ground effect, batas arus ESC.
 
@@ -85,7 +86,10 @@ export function derivative(x, u, cfg) {
     -0.5 * aero.rho * aero.cdA[2] * speed * va[2],
   ];
   const forceBody = add([0, 0, -thrustSum], drag);
-  const accel = add(scale(mulMV(R, forceBody), 1 / mass.m), [0, 0, cfg.g]);
+  let forceWorld = mulMV(R, forceBody);
+  if (u.force) forceWorld = add(forceWorld, u.force);
+  if (u.moment) tau = add(tau, u.moment);
+  const accel = add(scale(forceWorld, 1 / mass.m), [0, 0, cfg.g]);
 
   // J w' = tau - w x (J w) - w x h
   const Jw = mulMV(mass.J, w);

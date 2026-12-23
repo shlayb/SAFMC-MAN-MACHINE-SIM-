@@ -10,13 +10,16 @@ import { arenaToNed } from '../src/world/arena.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/mission/engine.js';
 import { VirtualPilot, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
 import { runMissionEpisodeAsync, aggregateAndRank, formatSweepCsv, BATTERY_PRESETS } from '../src/analysis/benchmark.js';
+import { flyingUnitItem } from '../src/world/winch.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
+import { WinchVisuals } from './winch3d.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 
-const [arena, baseControl, missionCfg] = await Promise.all([
+const [arena, baseControl, missionCfg, winchCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
   fetch('../data/control.json').then((r) => r.json()),
   fetch('../data/mission.json').then((r) => r.json()),
+  fetch('../data/winch.json').then((r) => r.json()),
 ]);
 
 const DT = baseControl.looptime_us.value * 1e-6; // 2000 Hz
@@ -35,6 +38,9 @@ scene.add(arenaGroup);
 const droneMesh = buildDroneMesh();
 scene.add(droneMesh);
 const visuals = new PayloadVisuals(scene, droneMesh);
+const plainDroneParts = droneMesh.children.filter((o) => o.name !== 'cargo'); // bentuk lama, dipakai bila mesin penarik dimatikan
+const winchVisuals = new WinchVisuals(scene, droneMesh, winchCfg);
+winchVisuals.loadModels().catch((e) => console.error('Model CAD gagal dimuat, memakai bentuk pengganti:', e));
 const cam = new THREE.PerspectiveCamera(95, innerWidth / innerHeight, 0.05, 200);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -43,7 +49,7 @@ addEventListener('resize', () => {
 });
 
 // ---- State Pengaturan & Simulasi ----
-let settings = createDefaultSettings(baseControl, missionCfg);
+let settings = createDefaultSettings(baseControl, missionCfg, winchCfg);
 let draft = { ...settings };
 
 let playing = false;
@@ -78,7 +84,7 @@ function buildActiveControl(s) {
 function buildActivePhysics(s) {
   const c = makeCfg();
   const massRatio = s.droneBaseMassKg / 0.80;
-  baseMassItems = [{
+  baseMassItems = s.useWinch ? [flyingUnitItem(winchCfg, s.droneBaseMassKg)] : [{
     m: s.droneBaseMassKg,
     r: [0, 0, 0],
     J: [2e-3 * massRatio, 0, 0, 0, 2e-3 * massRatio, 0, 0, 0, 3.5e-3 * massRatio],
@@ -98,7 +104,7 @@ function rebuildArenaWalls(wallHeightM) {
 
 function resetDroneAtLaunchpad() {
   fc = new FlightController(activeControl, DT);
-  x = initialState({ p: arenaToNed([...arena.launchpad_start.pos, 0]) });
+  x = initialState({ p: arenaToNed([...arena.launchpad_start.pos, mission.floorZM]) });
   cfg.mass = computeDynamicMass(baseMassItems, []);
   kbThrottle = 1000;
   armSw = killSw = linkLoss = false;
@@ -111,7 +117,7 @@ function resetDroneAtLaunchpad() {
 
 function applySettingsAndReset(newSettings) {
   settings = { ...newSettings };
-  draft = { ...settings };
+  Object.assign(draft, settings); // objek yang sama dengan yang dipegang panel Settings, agar bisa diterapkan berulang
   cam.fov = settings.fovDeg;
   cam.updateProjectionMatrix();
   rebuildArenaWalls(settings.wallHeightM);
@@ -129,7 +135,11 @@ function applySettingsAndReset(newSettings) {
     orders: createServingOrders({ preset: settings.orderPreset, seed: settings.orderSeed }),
     mountBodyM: [settings.mountXcm / 100, settings.mountYcm / 100, settings.mountZcm / 100],
     worldOpts: { wallHeightM: settings.wallHeightM },
+    winch: settings.useWinch ? winchCfg : null,
   });
+  for (const o of plainDroneParts) o.visible = !settings.useWinch;
+  for (const o of [winchVisuals.machine, winchVisuals.bags, winchVisuals.unit]) o.visible = settings.useWinch;
+  visuals.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;
 
   pilot = new VirtualPilot(arena, activeControl, {
     seed: settings.pilotSeed,
@@ -138,6 +148,7 @@ function applySettingsAndReset(newSettings) {
     tSwapS: settings.tSwapS,
     allowBatterySwap: true,
     hoverThrottle01: hoverSol.throttle,
+    unitMassKg: settings.droneBaseMassKg,
     human: {
       cruiseSpeedMps: settings.cruiseSpeedMps,
       cornerSpeedMps: settings.cornerSpeedMps,
@@ -278,7 +289,7 @@ function mountSettingsPanel() {
     if (key === 'altMode') { settings.altMode = d.altMode; if (pilot) pilot.altMode = d.altMode; syncButtons(); }
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
-  });
+  }, winchCfg.carrier.mass_kg.value);
 }
 
 $('btn-apply').addEventListener('click', () => {
@@ -287,7 +298,7 @@ $('btn-apply').addEventListener('click', () => {
   if (!playing) setPlaying(true);
 });
 $('btn-defaults').addEventListener('click', () => {
-  draft = createDefaultSettings(baseControl, missionCfg);
+  draft = createDefaultSettings(baseControl, missionCfg, winchCfg);
   mountSettingsPanel();
 });
 
@@ -405,6 +416,7 @@ $('btn-opt-run').addEventListener('click', async () => {
         tPickupS: settings.tPickupS,
         tDropS: settings.tDropS,
         tSwapS: settings.tSwapS,
+        winch: settings.useWinch ? winchCfg : null,
         maxTerrainFollowAltCm: Math.max(120, settings.maxTerrainFollowAltCm),
         maxSimTimeS: quick ? 360 : missionCfg.timing.mission_s.value,
       }, { chunkSteps: 14000, signal: optAbort.signal });
@@ -443,7 +455,7 @@ $('btn-opt-apply').addEventListener('click', () => {
     capacity: w.capacity,
     altMode: w.altMode,
     batteryPreset: w.battery,
-    ...(pr ? { capacityAh: pr.capacityAh, rInt: pr.rInt, droneBaseMassKg: Number((0.80 + pr.massDeltaKg).toFixed(2)) } : {}),
+    ...(pr ? { capacityAh: pr.capacityAh, rInt: pr.rInt, droneBaseMassKg: Number(((settings.useWinch ? settings.massRefKg : 0.80) + pr.massDeltaKg).toFixed(2)) } : {}),
   };
   applySettingsAndReset(next);
   mountSettingsPanel();
@@ -483,7 +495,7 @@ addEventListener('keydown', (e) => {
     settings.manualMode = MODES[idx];
     draft.manualMode = settings.manualMode;
   }
-  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 3; syncButtons(); }
+  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 4; syncButtons(); }
   if (e.code === 'KeyP') {
     autopilot = !autopilot;
     if (autopilot) { killSw = false; linkLoss = false; }
@@ -594,7 +606,8 @@ function frame(now) {
         sticks = { ...rcIn, src: `Pilot Virtual (seed ${pilot.seed})` };
       } else {
         rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: settings.manualMode, altMode: settings.altMode };
-        act = { pickup: keys.has('KeyF'), drop: keys.has('KeyG') };
+        const color = keys.has('KeyH') ? 'green_beanbag' : keys.has('KeyJ') ? 'red_beanbag' : null;
+        act = { pickup: keys.has('KeyF') || color !== null, preferredPickupType: color, drop: keys.has('KeyG') };
         sticks = manual;
         pilotOut = null;
       }
@@ -606,7 +619,7 @@ function frame(now) {
         v: x.slice(IDX.v, IDX.v + 3),
       });
       const prevX = x;
-      x = step(x, { throttle: out.throttle, wind: windNed }, cfg, DT);
+      x = step(x, { throttle: out.throttle, wind: windNed, ...mission.externalLoad }, cfg, DT);
       const pwr = powerState(x, cfg);
       mahUsed += (pwr.I * DT * 1000) / 3600;
 
@@ -627,7 +640,7 @@ function frame(now) {
         csvRows.push([
           mission.timeS.toFixed(2), x[1].toFixed(3), x[0].toFixed(3), (-x[2]).toFixed(3),
           Math.hypot(x[3], x[4], x[5]).toFixed(2), pwr.V.toFixed(2), pwr.I.toFixed(2),
-          mahUsed.toFixed(1), x[IDX.soc].toFixed(4), cfg.mass.m.toFixed(3),
+          mahUsed.toFixed(1), x[IDX.soc].toFixed(4), (cfg.mass.m + mission.hangingMassKg).toFixed(3),
           mission.score, mission.trips, mission.carried.length,
           sticks.roll.toFixed(0), sticks.pitch.toFixed(0), sticks.yaw.toFixed(0), sticks.throttle.toFixed(0),
         ]);
@@ -650,17 +663,23 @@ function frame(now) {
   const p = nedToThree(x.slice(IDX.p, IDX.p + 3));
   droneMesh.position.set(...p);
   droneMesh.quaternion.set(...quatThree(x.slice(IDX.q, IDX.q + 4)));
+  if (mission.winch) winchVisuals.sync(mission.winch, playing && out?.armed, dtWall * simSpeed);
   visuals.sync(mission, autopilot && settings.showPath ? pilotOut?.path : null);
 
   if (camIdx === 0) {
     cam.position.set(...p);
     cam.quaternion.copy(droneMesh.quaternion);
     cam.rotateX((settings.camTiltDeg * Math.PI) / 180);
-    cam.translateY(0.03);
+    if (mission.winch) { cam.translateY(0.04); cam.translateZ(-0.1); } // kamera di hidung unit terbang
+    else cam.translateY(0.03);
   } else if (camIdx === 1) {
     const back = new THREE.Vector3(0, 0.7, 1.8).applyQuaternion(droneMesh.quaternion);
     cam.position.set(p[0] + back.x, Math.max(0.25, p[1] + back.y), p[2] + back.z);
     cam.lookAt(...p);
+  } else if (camIdx === 3) {
+    const [cx, cy] = arena.payload_start.pantry_beanbags.center; // dekat mesin penarik di pantry
+    cam.position.set(...arenaToThree([cx + 0.75, cy - 1.0, 0.8]));
+    cam.lookAt(...arenaToThree([cx, cy, 0.15]));
   } else {
     const center = arenaToThree([10, 10, 23]);
     cam.position.set(...center);
@@ -686,7 +705,12 @@ function frame(now) {
 
   const progWrap = $('hud-prog-wrap');
   const progBar = $('hud-prog-bar');
-  if (mission.pickupTimer > 0) {
+  const winchPull = mission.winch?.motor ? mission.winch.pulled[mission.winch.motor] / mission.winch.load.travelMm : 0;
+  if (winchPull > 0) {
+    progWrap.classList.add('show');
+    progBar.style.background = mission.winch.motor > 0 ? '#22c55e' : '#ef4444';
+    progBar.style.width = `${(winchPull * 100).toFixed(0)}%`;
+  } else if (mission.pickupTimer > 0) {
     progWrap.classList.add('show');
     progBar.style.background = '#22c55e';
     progBar.style.width = `${Math.min(100, (mission.pickupTimer / mission.opts.tPickupS) * 100).toFixed(0)}%`;
@@ -713,7 +737,7 @@ function frame(now) {
     lidarEl.style.color = ah.lidarTrusted ? '#22c55e' : '#f59e0b';
   }
   $('hud-spd').textContent = `${Math.hypot(x[3], x[4], x[5]).toFixed(1)}m/s`;
-  $('hud-mass').textContent = `${cfg.mass.m.toFixed(3)}kg`;
+  $('hud-mass').textContent = `${(cfg.mass.m + mission.hangingMassKg).toFixed(3)}kg`;
   const altTag = settings.altMode === 'off' ? '' : `+${settings.altMode === 'surface' ? 'surf' : 'alt'}`;
   $('hud-mode').textContent = `${autopilot ? 'auto' : settings.manualMode}${altTag}`;
   $('hud-arm').textContent = out?.armed ? 'ARMED' : 'DISARM';

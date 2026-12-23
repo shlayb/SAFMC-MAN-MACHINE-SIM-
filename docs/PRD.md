@@ -19,7 +19,7 @@ Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori
 | G-9 | Pilot virtual: terbang misi otomatis dengan gerak mirip manusia (perintah stick ke kendali INAV, tunda reaksi, penghalusan, noise, persepsi hanya FPV, variasi tiap run) agar G-1..G-5 bisa dievaluasi tanpa manusia dan berulang [Keputusan 2026-12-05: mulai mode Angle, Acro menyusul; dikerjakan setelah M5] | P1 |
 
 ### Bukan tujuan (versi 1)
-- Simulasi mekanisme payload secara fisik.
+- Simulasi mekanisme payload secara fisik (kecuali pengambilan beanbag di pantry, atas permintaan pemilik 2026-12-23, sesi 022).
 - SITL firmware asli (INAV).
 - Tuning PID/rates INAV untuk drone asli.
 - Otonomi, multiplayer, aerodinamika CFD.
@@ -134,7 +134,7 @@ State: p, v, q (body ke world), w_body, Omega_i (4 motor), SoC.
     m = m_drone + sum m_i          i = carrier dan payload terpasang
     c = (m_drone c_drone + sum m_i r_i) / m
     J = sum [ J_i + m_i (|d_i|^2 E - d_i d_i^T) ]      d_i = r_i - c  (termasuk badan drone)
-Lengan momen motor dan titik gaya dihitung terhadap c. Posisi carrier/attachment diatur di drone.json (TBD). Payload dianggap kaku terpasang; ayunan tidak dimodelkan.
+Lengan momen motor dan titik gaya dihitung terhadap c. Posisi carrier/attachment diatur di drone.json (TBD). Bola foam dan kubus dianggap kaku terpasang. Beanbag di hook dimodelkan berayun (sesi 022, `src/physics/beanbagRig.js`): beratnya masuk sebagai gaya dan momen luar, bukan ke m, c, J.
 
 ### 6.3 Motor dan propeller
     T_i = kT W_i^2 * f(J_adv)        Q_i = kQ W_i^2

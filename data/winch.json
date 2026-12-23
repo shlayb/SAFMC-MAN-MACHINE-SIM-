@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "status": "Mesin penarik 12 beanbag + unit terbang (drone, corong, 6 servo, 6 hook). Geometri dari ARENA V3 milik pemilik; massa unit, gesekan, dan redaman masih ESTIMASI dan boleh diganti langsung di sini tanpa ubah kode.",
+    "scope": "Beanbag di pantry saja. Bola foam dan kubus tetap memakai timer t_pickup / t_drop.",
+    "frame": "Kerangka mesin: origin di pusat pantry pada lantai, z ke atas, diputar machine_yaw_deg terhadap denah arena (x timur, y utara). Kerangka unit: sumbu CAD, z ke atas, origin 140 mm di atas lantai saat parkir.",
+    "rule_note": "Izin memakai mesin di pickup zone belum tertulis jelas di booklet v1.0; perlu ditanyakan ke panitia."
+  },
+
+  "machine": {
+    "machine_yaw_deg": { "value": 30, "source": "keputusan", "ref": "Memutar mesin 30 derajat agar rail hijau (15+60j) dan merah (-15+60j) jatuh tepat di warna yang sama pada data/arena.json" },
+    "rail_count": { "value": 12, "source": "keputusan", "ref": "HANDOFF penarik: tiap 30 derajat mulai 15 derajat" },
+    "slider_start_mm": { "value": 685, "source": "keputusan", "ref": "ARENA V3: jari-jari slider saat beanbag di lingkaran 1,5 m" },
+    "slider_end_mm": { "value": 100, "source": "keputusan", "ref": "ARENA V3: slider mentok ke BASE (jarak tarik 585 mm)" },
+    "spool_core_mm": { "value": 30, "source": "keputusan", "ref": "ring alur, diameter inti" },
+    "rope_half_thickness_mm": { "value": 0.7, "source": "estimasi", "ref": "tebal lilitan rata-rata di atas inti" },
+    "motor_rpm": { "value": 60, "source": "estimasi", "ref": "JGA25-370 terbebani; tarikan 5,9 detik" },
+    "rail_friction": { "value": 0.35, "source": "estimasi", "ref": "slider terhadap rail; hanya untuk hitungan torsi motor" },
+    "torque_margin": { "value": 1.3, "source": "estimasi", "ref": "faktor cadangan torsi" }
+  },
+
+  "flying_unit": {
+    "mass_kg": { "value": 1.0, "source": "estimasi", "ref": "drone + baterai + corong + 6 servo + 6 hook, BELUM DITIMBANG" },
+    "inertia_kgm2": { "value": [0.007, 0.007, 0.011], "source": "estimasi", "ref": "sumbu FRD, belum diukur" },
+    "cad_forward_deg": { "value": -90, "source": "estimasi", "ref": "Arah hidung drone pada sumbu CAD. -90 = sisi -y, karena XT60 ada di sisi +y (belakang). Konfirmasi pemilik." },
+    "parked_height_mm": { "value": 140, "source": "keputusan", "ref": "tinggi origin unit saat corong menutup TOP BASE" },
+    "gear_height_mm": { "value": 106, "source": "estimasi", "ref": "origin ke bibir bawah corong (140 - 34 mm): tinggi origin saat mendarat di lantai datar" }
+  },
+
+  "dock": {
+    "top_base_mm": { "value": [34, 121, 65, 23.9], "source": "keputusan", "ref": "ARENA V3, kerucut segi enam TOP BASE: z bawah, z atas, apotema bawah, apotema atas" },
+    "shell_mm": { "value": [34, 124, 69.3, 26], "source": "keputusan", "ref": "ARENA V3, corong unit pada posisi parkir: z bawah, z atas, apotema bawah, apotema atas" },
+    "note": "Corong memandu unit ke tengah: simpangan maksimum yang masih tertangkap = apotema bibir corong - apotema puncak TOP BASE (sekitar 45 mm)."
+  },
+
+  "carrier": {
+    "mass_kg": { "value": 0.024, "source": "estimasi", "ref": "volume model x PETG; batas booklet 0,25 kg" },
+    "com_mm": { "value": [72, -15.8, 31], "source": "estimasi", "ref": "titik berat beanbag + carrier di koordinat slider kelompok CCW" },
+    "box_mm": { "value": [13.3, 136.5, -29.6, -2.2, 0, 61.2], "source": "keputusan", "ref": "keranjang: x0, x1, y0, y1, z0, z1" },
+    "loop_mm": { "value": { "x": 4, "y": -22, "a": 18, "b": 13.8, "wall": 2, "h": 4, "z": 85 }, "source": "keputusan", "ref": "pengait oval mendatar memanjang ke depan, 1 cm di atas ujung hook" },
+    "loop_bar_radius_mm": { "value": 1, "source": "keputusan" }
+  },
+
+  "hook": {
+    "axis_mm": { "value": [69.3, 42.9], "source": "keputusan", "ref": "poros servo: jarak radial dan tinggi saat parkir" },
+    "first_azimuth_deg": { "value": 30, "source": "keputusan", "ref": "hook ke-i pada 30 + 60 i derajat, sumbu CAD unit" },
+    "profile_mm": { "value": [[15, 9], [25, 12.2], [30.2, 17.5], [32, 22], [32.5, 28]], "source": "keputusan", "ref": "ARENA V3, garis tengah hook [radial, tinggi] dari poros servo" },
+    "profile_radius_mm": { "value": 2.6, "source": "keputusan" },
+    "hub_mm": { "value": [[13.9, -1.5], [13.9, 7.5]], "source": "keputusan" },
+    "hub_radius_mm": { "value": 3.4, "source": "keputusan" },
+    "lip_mm": { "value": [[11.6, 9], [11.6, 14.8]], "source": "keputusan", "ref": "bibir 5 mm di sisi servo; tanpa ini payload lepas" },
+    "lip_radius_mm": { "value": 1.2, "source": "keputusan" },
+    "servo_up_deg": { "value": 0, "source": "keputusan", "ref": "hook menghadap ke atas" },
+    "servo_open_deg": { "value": 125, "source": "keputusan", "ref": "putaran untuk melepas" },
+    "servo_speed_dps": { "value": 300, "source": "estimasi", "ref": "kecepatan servo mikro berbeban ringan" },
+    "open_hold_s": { "value": 1.4, "source": "estimasi", "ref": "hook dibiarkan terbuka selama ini lalu kembali ke 0" }
+  },
+
+  "contact": {
+    "hook_friction": { "value": 0.2, "source": "estimasi", "ref": "PETG terhadap hook cetak, BELUM DIUJI" },
+    "floor_friction": { "value": 0.4, "source": "estimasi" },
+    "shell_friction": { "value": 0.2, "source": "estimasi", "ref": "carrier terhadap corong dan TOP BASE" },
+    "hook_stiffness_n_m": { "value": 1600, "source": "estimasi", "ref": "pegas kontak numerik" },
+    "hook_damping_ns_m": { "value": 3, "source": "estimasi" },
+    "floor_stiffness_n_m": { "value": 1500, "source": "estimasi" },
+    "floor_damping_ns_m": { "value": 3, "source": "estimasi" },
+    "shell_stiffness_n_m": { "value": 1200, "source": "estimasi" },
+    "shell_damping_ns_m": { "value": 2, "source": "estimasi" },
+    "air_drag_linear": { "value": 0.004, "source": "estimasi", "ref": "N s/m" },
+    "air_drag_quadratic": { "value": 0.0055, "source": "estimasi", "ref": "N s^2/m^2" },
+    "angular_damping": { "value": 0.00025, "source": "estimasi", "ref": "redaman isi beanbag, N m s" }
+  },
+
+  "sim": {
+    "substep_s": { "value": 0.001, "source": "estimasi", "ref": "langkah fisika kontak; harus kelipatan langkah fisika drone 0,0005 s" }
+  }
+}
