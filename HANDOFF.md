@@ -16,7 +16,7 @@
   - `MissionEngine({ winch })` mengganti `t_pickup`/`t_drop` untuk payload yang punya mesin. Tanpa opsi itu (atau tanpa `stations`) perilaku lama tetap. CLI: `node scripts/benchmark.js --winch`.
   - Pilot Virtual: 48/48 dalam 2 trip pada 15 dari 16 run (fisika sintetis).
   - `npm test`: 63 tes lulus.
-- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`.
+- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
 
 ## Keputusan

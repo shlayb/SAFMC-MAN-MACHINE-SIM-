@@ -57,7 +57,7 @@
   "motor_layout": {
     "order": "M1 belakang-kanan, M2 depan-kanan, M3 belakang-kiri, M4 depan-kiri",
     "spin": "M1 CW, M2 CCW, M3 CCW, M4 CW (asumsi props-in)",
-    "positions_body_m": { "value": null, "source": "TBD", "note": "Bergantung wheelbase." },
+    "positions_body_m": { "value": [[-0.077, 0.092, 0], [0.077, 0.092, 0], [-0.077, -0.092, 0], [0.077, -0.092, 0]], "source": "datasheet", "ref": "CAD drone (ARENA V3): poros motor 77 mm ke depan/belakang dan 92 mm ke samping", "note": "Urutan M1..M4, FRD. Tinggi terhadap CG belum diukur, sementara 0. Belum dipakai fisika: src/data/synthetic.js masih memakai 80 x 80 mm." },
     "source": "estimasi",
     "ref": "PRD 6.4 [Usulan], verifikasi dengan konfigurasi drone"
   },

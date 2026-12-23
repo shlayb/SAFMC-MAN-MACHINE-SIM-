@@ -155,7 +155,7 @@ if(T&&T.OrbitControls){try{
  const clip=new T.Plane(new T.Vector3(0,1,0),0);
  const mat=(c,m=0,r=.6)=>new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),metalness:m,roughness:r,side:T.DoubleSide});
  const M={frame:mat('#c4c9cf'),A:mat('#2a72bf'),B:mat('#f2561a'),A2:mat('#5f9fe0'),B2:mat('#ff8a55'),steel:mat('#a9aeb4',.35,.35),dark:mat('#5b6067',.3,.4),brg:mat('#e3e6e9',.35,.3),cl:mat('#58b98a',.1,.4),slv:mat('#d8c9a0',.2,.4),mark:mat('#17181a'),term:mat('#c98a1c',.3,.4),pawl:mat('#e2b23a',.1,.5),str:mat('#f3ecd8',0,.9),house:mat('#8f98a3')};
- const O={rail:mat('#6f757d',.3,.4),box:mat('#6f9a44'),add:mat('#e2b23a',.1,.5),bagA:mat('#3f9a4e'),bagB:mat('#c4373a'),car:mat('#f1ede1'),prop:mat('#17181a',0,.5),servo:mat('#30343a',.1,.5),hook:mat('#9a6fd0'),frame:mat('#454a51',.2,.5),guard:mat('#2f8a57'),batt:mat('#dcdad0'),mount:mat('#8b9097'),leg:mat('#c9ccd1'),metal:mat('#b4b9bf',.35,.35),screw:mat('#24272b',.3,.4),pcb:mat('#1f3f6e'),elec:mat('#3a3d42',.2,.5),rubber:mat('#e0559b'),xt60:mat('#e3b62f'),bal:mat('#1b1c1f'),wire:mat('#c22f2f'),wire2:mat('#1b1c1f'),sA:mat('#2a72bf'),sB:mat('#f2561a'),strO:mat('#b9ad8c',0,.9)};
+ const O={rail:mat('#6f757d',.3,.4),box:mat('#6f9a44'),add:mat('#e2b23a',.1,.5),bagA:mat('#3f9a4e'),bagB:mat('#c4373a'),car:mat('#f1ede1'),prop:mat('#f1f1ef',0,.5),copper:mat('#b8622e',.2,.5),can:mat('#26282b',.3,.45),servo:mat('#30343a',.1,.5),hook:mat('#9a6fd0'),frame:mat('#454a51',.2,.5),guard:mat('#2f8a57'),batt:mat('#dcdad0'),mount:mat('#8b9097'),leg:mat('#c9ccd1'),metal:mat('#b4b9bf',.35,.35),screw:mat('#24272b',.3,.4),pcb:mat('#1f3f6e'),elec:mat('#3a3d42',.2,.5),rubber:mat('#e0559b'),xt60:mat('#e3b62f'),bal:mat('#1b1c1f'),wire:mat('#c22f2f'),wire2:mat('#1b1c1f'),sA:mat('#2a72bf'),sB:mat('#f2561a'),strO:mat('#b9ad8c',0,.9)};
  const eM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.35}),hM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.3});
  let root=null,parts={},rot={},anch=[],wound=[],pawls=[],layers=[],data=null,house=null;
  const circ=(x,y,r)=>{const p=new T.Path();p.absarc(x,y,r,0,2*PI,true);return p};
@@ -177,8 +177,12 @@ if(T&&T.OrbitControls){try{
 
  // Servo + hook di 6 jendela corong, dan drone di atas corong (posisi dari ARENA V3)
  const fly=new T.Group(),hw=new T.Group(),drone=new T.Group(),cone=new T.Group(),hooks=[],props=[],D0=SIM.DIM,FZ=D0.origin;sc.add(fly);fly.add(hw,drone,cone);drone.position.z=136-FZ;hw.position.z=cone.position.z=-FZ;fly.position.z=FZ;
- // motor dan baling-baling 5 inci: bentuk pengganti, karena tidak ada di file arena
- for(const x of[1,-1])for(const y of[1,-1]){const g=new T.Group();g.position.set(92*x,77*y,6);g.add(disc(14,3,17,0,O.metal),disc(4,0,24,0,O.screw));const b=new T.Group();b.position.z=21;for(let i=0;i<3;i++){const l=new T.Group(),m=new T.Mesh(new T.BoxGeometry(58,11,1.2),O.prop);m.position.x=34;m.rotation.x=.3;m.castShadow=true;l.rotation.z=i*2*PI/3;l.add(m);b.add(l)}const dm=new T.Mesh(new T.CircleGeometry(63,40),new T.MeshBasicMaterial({color:0x9aa0a8,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}));dm.visible=false;b.add(dm);g.add(b);drone.add(g);props.push([b,x*y,dm])}
+ // motor dan prop 5x4x3 dari CAD pemilik (models/motor-prop.json): g diam, b berputar. Poros di (92,77), kaki motor di muka lengan z=6
+ for(const x of[1,-1])for(const y of[1,-1]){const g=new T.Group(),b=new T.Group();g.position.set(92*x,77*y,12.02);g.rotation.z=rad(-5*x*y);const dm=new T.Mesh(new T.CircleGeometry(65.1,48),new T.MeshBasicMaterial({color:0x9aa0a8,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}));dm.visible=false;dm.position.z=16;g.add(b,dm);drone.add(g);props.push([b,x*y,dm,g])}
+ fetch('./models/motor-prop.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(({parts:q})=>{
+  const geo=(n,h)=>{let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(q[n].p.map(v=>v/100),3));g.setIndex(q[n].i);if(!h)g=g.toNonIndexed();g.computeVertexNormals();return g},G={};for(const n in q)G[n]=geo(n,n=='prop');
+  const add=(o,n,m)=>{const e=new T.Mesh(G[n],m);e.castShadow=e.receiveShadow=true;o.add(e);return e};
+  for(const[b,s,,g]of props){add(g,'base',O.screw);add(g,'winding',O.copper);add(b,'shaft',O.metal);add(b,'bell',O.metal);add(b,'can',O.can);const p=add(b,'prop',O.prop);p.position.z=12.2;p.scale.x=-s}look()}).catch(e=>console.error('motor-prop',e));
  let SM=SIM.create();const swing=()=>hooks.forEach((o,i)=>o.rotation.z=rad(SM.hooks[i].b));
  // Carrier payload. Koordinat slider kelompok CCW; kelompok CW memakai cerminannya
  let carVol=0;

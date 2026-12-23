@@ -12,7 +12,8 @@ const C = {
   house: mat(0x8f98a3), rail: mat(0x6f757d), sledA: mat(0x2a72bf), sledB: mat(0xf2561a), spoolA: mat(0x2a72bf), spoolB: mat(0xf2561a),
   metal: mat(0xb4b9bf), dark: mat(0x3a3d42), string: mat(0xe9dfc0), bagA: mat(0x3f9a4e), bagB: mat(0xc4373a), carrier: mat(0xf1ede1),
   sledC: mat(0x0f8b8d), spoolC: mat(0xd69e2e), spoolD: mat(0x0f8b8d), shoe: mat(0xe2b23a), ball: mat(0xf7fafc), cube: mat(0xed8936),
-  servo: mat(0x30343a), hook: mat(0x9a6fd0), lip: mat(0xe2b23a), prop: mat(0x17181a),
+  copper: mat(0xb8622e), can: mat(0x26282b), propeller: mat(0xf1f1ef),
+  servo: mat(0x30343a), hook: mat(0x9a6fd0), lip: mat(0xe2b23a),
 };
 const PART = {
   frame: mat(0x454a51), metal: C.metal, screw: mat(0x24272b), mount: mat(0x8b9097), elec: C.dark, pcb: mat(0x1f3f6e), rubber: mat(0xe0559b),
@@ -50,6 +51,18 @@ function facesToGeometry(faces) {
   g.computeVertexNormals();
   return g;
 }
+
+/** Bagian motor-prop.json (0,01 mm, berindeks) -> geometri. halus: normal dirata-rata, untuk bilah prop. */
+function partGeometry({ p, i }, smooth = false) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v) => v / 100), 3));
+  g.setIndex(i);
+  const o = smooth ? g : g.toNonIndexed();
+  o.computeVertexNormals();
+  return o;
+}
+// Dudukan motor pada frame drone (mm): poros di (+-92, +-77), muka atas lengan z = 6, pola baut miring 5 derajat
+const MOTOR = { x: 92, y: 77, armTop: 6, foot: 6.02, propSeat: 12.2, propR: 65.1 };
 
 const box = (sx, sy, sz, x, y, z, m) => {
   const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
@@ -297,24 +310,20 @@ export class WinchVisuals {
   }
 
   buildUnit() {
-    // motor dan baling-baling: bentuk pengganti (tidak ada di file arena)
+    // Motor dan prop: bagian diam (g) dan berputar (b); bentuknya diisi loadModels dari motor-prop.json.
+    // s = arah putar terhadap +z: M1 dan M4 searah jarum jam (-1), M2 dan M3 sebaliknya (+1).
+    const bodyZ = 136 - this.cfg.flying_unit.parked_height_mm.value;
     for (const x of [1, -1]) {
       for (const y of [1, -1]) {
-        const g = new THREE.Group(), b = new THREE.Group();
-        g.position.set(92 * x, 77 * y, 2);
-        g.add(cyl(14, 17, 0, C.metal), cyl(4, 24, 0, C.dark));
-        for (let i = 0; i < 3; i++) {
-          const l = new THREE.Group();
-          l.rotation.z = (i * 2 * Math.PI) / 3;
-          const blade = box(58, 11, 1.2, 34, 0, 0, C.prop);
-          blade.rotation.x = 0.3;
-          l.add(blade);
-          b.add(l);
-        }
-        b.position.z = 21;
-        g.add(b);
+        const g = new THREE.Group(), b = new THREE.Group(), s = x * y;
+        g.position.set(MOTOR.x * x, MOTOR.y * y, bodyZ + MOTOR.armTop + MOTOR.foot);
+        g.rotation.z = -5 * s * RAD;
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(MOTOR.propR, 48), new THREE.MeshBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+        disc.position.z = MOTOR.propSeat + 4;
+        disc.visible = false;
+        g.add(b, disc);
         this.unit.add(g);
-        this.props.push({ b, s: x * y });
+        this.props.push({ g, b, s, disc });
       }
     }
   }
@@ -322,7 +331,7 @@ export class WinchVisuals {
   /** Muat bentuk CAD; simulasi tetap jalan bila gagal (hanya bentuk pengganti yang tampil). */
   async loadModels(base = './models/') {
     const get = (f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r.json(); });
-    const [a, r] = await Promise.all([get('arena-v3.json'), get('rakit-v3.json')]);
+    const [a, r, mp] = await Promise.all([get('arena-v3.json'), get('rakit-v3.json'), get('motor-prop.json')]);
     const origin = this.cfg.flying_unit.parked_height_mm.value;
     this.cad = [facesToGeometry(a.base), facesToGeometry(a.top), facesToGeometry(a.sled)];
     for (const m of this.machines) m.addCad(...this.cad);
@@ -352,18 +361,37 @@ export class WinchVisuals {
       else put();
     }
     this.unit.add(body);
+
+    const M = mp.parts, still = [[partGeometry(M.base), C.dark], [partGeometry(M.winding), C.copper]];
+    const spin = [[partGeometry(M.shaft), C.metal], [partGeometry(M.bell), C.metal], [partGeometry(M.can), C.can]];
+    const blade = partGeometry(M.prop, true);
+    for (const { g, b, s } of this.props) {
+      for (const [geo, m] of still) {
+        const o = new THREE.Mesh(geo, m);
+        o.userData.inner = true; // tertutup bell, tidak perlu bayangan sendiri
+        g.add(o);
+      }
+      for (const [geo, m] of spin) b.add(new THREE.Mesh(geo, m));
+      const p = new THREE.Mesh(blade, C.propeller);
+      p.position.z = MOTOR.propSeat;
+      p.scale.x = -s; // model prop searah jarum jam; motor lawan arah memakai cerminannya
+      b.add(p);
+    }
     this.shade();
   }
 
   /** Semua bagian padat menjatuhkan dan menerima bayangan. */
   shade() {
-    for (const g of [this.unit, ...this.machines.flatMap((m) => [m.group, m.bags])]) g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    for (const g of [this.unit, ...this.machines.flatMap((m) => [m.group, m.bags])]) g.traverse((o) => { if (o.isMesh && !o.material.transparent) { o.castShadow = !o.userData.inner; o.receiveShadow = true; } });
   }
 
   /** Samakan gambar dengan keadaan WinchSystem. armed: putar baling-baling. */
   sync(w, armed, dt) {
     for (const m of this.machines) m.sync();
     this.hooks.forEach((h, i) => { h.rotation.z = w.servos.hooks[i].b * RAD; });
-    if (armed) for (const p of this.props) p.b.rotation.z += p.s * dt * 55;
+    for (const p of this.props) {
+      if (armed) p.b.rotation.z += p.s * dt * 55;
+      p.disc.visible = armed;
+    }
   }
 }
