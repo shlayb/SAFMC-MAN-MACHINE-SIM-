@@ -59,7 +59,8 @@ nav a[aria-current]{color:var(--ink);border-color:var(--a)}
 dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:15px;border-top:1px solid var(--line);padding-top:12px}
 dt{color:var(--soft)}dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 #ctl{border-block:1px solid var(--line);padding-block:12px;display:grid;gap:10px;font-size:15px}
-#sticks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#rc{display:flex;justify-content:space-between;align-items:center;gap:10px}#rc span{color:var(--soft);line-height:1.35}#rc button{flex:none}
+#sticks,#rc-sticks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .gimbal{position:relative;height:92px;border:1px solid var(--line);border-radius:6px;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat}
 .gimbal i{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--a);left:50%;top:50%}
 figcaption{font-size:13px;color:var(--soft);margin-top:4px}
@@ -87,6 +88,10 @@ select,input[type=number]{width:100%;min-height:44px;margin-top:4px;padding:0 10
 /* Jendela */
 .overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:16px;background:light-dark(#11121466,#000000a6)}.overlay.hidden{display:none}
 .modal{width:440px;max-width:100%;max-height:100%;overflow-y:auto;background:var(--panel);border-radius:8px;padding:24px 26px;display:grid;gap:14px}
+#rc-modal{width:520px;gap:16px}#rc-title{margin-bottom:4px}#rc-ask{font-size:20px;font-weight:500;line-height:1.25;margin-bottom:6px}#rc-warn:not(:empty){margin-top:6px;font-size:15px}
+#rc-sticks .gimbal{height:150px}#rc-sticks s{position:absolute;width:30px;height:30px;margin:-15px;border:3px solid var(--b);border-radius:50%}[hidden]{display:none!important}
+#rc-live{display:grid;gap:6px;font-size:15px;max-height:330px;overflow-y:auto}#rc-live div{display:grid;grid-template-columns:104px 1fr 48px auto;gap:10px;align-items:center;min-height:28px}
+#rc-live i{height:10px;border-radius:5px;background:var(--line);overflow:hidden}#rc-live u{display:block;height:100%;background:var(--b)}#rc-live b{text-align:right;font-variant-numeric:tabular-nums}#rc-live em{grid-column:2/-1;font-style:normal;font-weight:600}#rc-live .cam{grid-template-columns:104px repeat(3,1fr)}#rc-live label{display:flex;align-items:center;gap:4px}#rc-live label input{margin:0;min-height:36px;border-width:2px}#rc-live label.on input{border-color:var(--a)}#rc-live button{min-height:32px;padding:0 10px;font-size:14px}
 .modal.wide{width:980px}#res-title{font-size:38px}
 .opt-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px;border-block:1px solid var(--line);padding-block:14px}
 fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;align-content:start}legend{font-weight:600;padding:0;margin-bottom:4px}

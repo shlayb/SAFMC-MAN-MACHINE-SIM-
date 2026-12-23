@@ -10,6 +10,7 @@ import { arenaToNed } from '../src/world/arena.js';
 import { MachineFrame, mulMM, transpose } from '../src/world/zup.js';
 import { WinchSystem, flyingUnitItem } from '../src/world/winch.js';
 import { MissionEngine, computeDynamicMass } from '../src/mission/engine.js';
+import { FlightController } from '../src/control/controller.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
 const arena = load('arena'), missionCfg = load('mission'), winch = load('winch');
@@ -112,29 +113,74 @@ test('denah: 12 rail jatuh di beanbag warna yang sama pada data/arena.json; puta
   assert.throws(() => new MissionEngine(arena, missionCfg, { winch: wrong }), /tidak cocok/);
 });
 
-test('dok: corong menangkap simpangan kecil, meluruskan yaw, dan menolak yang di luar jangkauan', () => {
-  const w = new WinchSystem(arena, winch, missionCfg).pantry;
-  const lower = (dx, yawDeg) => {
-    w.reset();
-    let x = initialState({ p: arenaToNed([10 + dx, 2.5, 0.26]), q: yawQ(yawDeg) });
-    for (let i = 0; i < 4000 && !w.docked; i++) {
-      const prev = x;
-      x = x.slice();
-      x[2] += 0.2 * 0.0005; x[5] = 0.2;
-      w.constrainUnit(prev, x);
+/** Lepaskan unit dengan fisika penuh (motor diberi throttle tetap) dan jalankan t detik. */
+function release({ dx = 0, dy = 0, z = 0.26, yaw = -90, throttle = 0, seconds = 3, at = [10, 2.5], armed = false }) {
+  const eng = new MissionEngine(arena, missionCfg, { winch }), cfg = makeCfg();
+  cfg.mass = computeDynamicMass([flyingUnitItem(winch)], []);
+  let x = initialState({ p: arenaToNed([at[0] + dx, at[1] + dy, z]), q: yawQ(yaw) });
+  const log = { crashes: 0, maxSpeed: 0 };
+  for (let i = 0; i < seconds / 5e-4; i++) {
+    const prev = x;
+    x = step(x, { throttle: Array(4).fill(throttle), ...eng.externalLoad }, cfg, 5e-4);
+    const r = eng.step(prev, x, 5e-4, { armed, cgBodyM: cfg.mass.c });
+    x = r.state;
+    if (r.collision.crashed) log.crashes++;
+    log.maxSpeed = Math.max(log.maxSpeed, Math.hypot(x[3], x[4], x[5]));
+  }
+  const tilt = (Math.acos(Math.min(1, 1 - 2 * (x[7] ** 2 + x[8] ** 2))) * 180) / Math.PI;
+  const yawEnd = (Math.atan2(2 * (x[6] * x[9] + x[7] * x[8]), 1 - 2 * (x[8] ** 2 + x[9] ** 2)) * 180) / Math.PI;
+  return { eng, x, tilt, yaw: yawEnd, z: -x[2], off: Math.hypot(x[1] - at[0], x[0] - at[1]), speed: Math.hypot(x[3], x[4], x[5]), ...log };
+}
+
+test('dok: corong memandu simpangan 3,5 cm dan 10 derajat sampai duduk rata', () => {
+  const r = release({ dx: 0.035, yaw: -80 });
+  assert.equal(r.eng.winch.docked?.id, 'pantry');
+  assert.ok(Math.abs(r.z - 0.14) < 0.002 && r.tilt < 0.5, `z ${r.z}, miring ${r.tilt}`);
+  assert.ok(r.off < r.eng.winch.pantry.funnel.gap + 0.001, 'terpusat sebatas celah corong');
+  // celah segi enam 3,5 mm pada apotema 65 mm menyisakan kebebasan putar 6 derajat
+  assert.ok(Math.abs(r.yaw + 90) < 6.5, `yaw ${r.yaw}`);
+  assert.equal(r.crashes, 0);
+});
+
+test('dok meleset 7 cm: bertumpu di satu sisi, jadi terguling dan tidak berdiri di ujung TOP BASE', () => {
+  for (const [dx, dy] of [[0.07, 0], [-0.07, 0], [0.05, -0.05]]) {
+    for (const throttle of [0, 0.08]) { // motor mati, dan motor menyala di throttle terbawah
+      const r = release({ dx, dy, z: 0.235, throttle, armed: throttle > 0 });
+      assert.ok(r.tilt > 40, `geser ${dx},${dy} throttle ${throttle}: miring hanya ${r.tilt.toFixed(1)}`);
+      assert.equal(r.eng.winch.docked, null);
+      assert.equal(r.crashes, 1, 'satu jatuh = satu kejadian');
+      assert.ok(r.eng.events.some((e) => e.type === 'crash_pantry' && /tipped_over/.test(e.detail)));
     }
-    return x;
-  };
-  const x = lower(0.035, -80); // 3,5 cm dan 10 derajat meleset
-  assert.equal(w.docked, true);
-  assert.ok(Math.abs(-x[2] - 0.14) < 1e-9, 'tinggi parkir 140 mm');
-  assert.ok(Math.hypot(x[1] - 10, x[0] - 2.5) <= w.funnel.gap + 1e-6, 'terpusat sebatas celah corong');
-  const yaw = (2 * Math.atan2(x[9], x[6]) * 180) / Math.PI;
-  // celah segi enam 3,5 mm pada apotema 65 mm menyisakan kebebasan putar 30 - acos(cos30 (1 + 3,5/65)) = 6 derajat
-  assert.ok(Math.abs(yaw + 90) < 6.1, `yaw diluruskan ke -90, dapat ${yaw}`);
-  const y = lower(0.07, -90); // 7 cm: bibir corong duduk di puncak TOP BASE
-  assert.equal(w.docked, false);
-  assert.ok(Math.abs(-y[2] - w.funnel.topZ) < 1e-6);
+  }
+});
+
+test('dok: dari arah mana pun unit tidak pernah diam tegak di ujung TOP BASE', () => {
+  // di beberapa arah unit miring lalu merosot masuk ke corong, di arah lain terguling; yang tidak boleh adalah berdiri
+  for (const deg of [0, 45, 90, 135, 225, 300]) {
+    const a = (deg * Math.PI) / 180, r = release({ dx: 0.07 * Math.cos(a), dy: 0.07 * Math.sin(a), z: 0.235, seconds: 2.5 });
+    assert.ok(r.eng.winch.docked !== null || r.tilt > 40, `arah ${deg}: z ${r.z.toFixed(3)} miring ${r.tilt.toFixed(1)}`);
+  }
+});
+
+test('lantai datar: berdiri rata di bibir corong, gaya tumpu = berat, dan tidak menambah energi', () => {
+  const r = release({ at: [6, 7], z: 0.3 });
+  assert.ok(Math.abs(r.z - 0.106) < 0.002 && r.tilt < 0.2 && r.speed < 0.005);
+  assert.equal(r.crashes, 0);
+  const { force, moment } = r.eng.externalLoad, W = winch.flying_unit.mass_kg.value * 9.80665;
+  near(force, [0, 0, -W], 0.03 * W, 'gaya lantai ke atas');
+  near(moment, [0, 0, 0], 0.02);
+  assert.ok(r.maxSpeed <= Math.sqrt(2 * 9.80665 * 0.194) + 0.02, `laju maksimum ${r.maxSpeed}`);
+});
+
+test('setelah terguling di pantry, drone yang sama bisa kembali ke Launchpad; di luar pantry tidak [S-04]', () => {
+  const { eng } = release({ dx: 0.07, z: 0.235 });
+  assert.equal(eng.unitDown, true);
+  assert.deepEqual([eng.recoverDrone().ok, eng.activeDrone, eng.unitDown], [true, 0, false]);
+  assert.equal(eng.recoverDrone().ok, false, 'hanya bila sedang jatuh');
+  const out = release({ at: [8, 7], z: 1.8 });
+  assert.equal(out.eng.unitDown, true, `laju ${out.maxSpeed.toFixed(1)} m/s di atas ambang jatuh`);
+  assert.equal(out.eng.droneStatus[0], 'lost');
+  assert.equal(out.eng.recoverDrone().ok, false);
 });
 
 test('motor: hanya menarik saat parkir, 585 mm dalam ~5,9 s, satu warna dulu', () => {
@@ -142,7 +188,8 @@ test('motor: hanya menarik saat parkir, 585 mm dalam ~5,9 s, satu warna dulu', (
   const { eng, go } = driver();
   go([10, 2.5, 0.30], 0.2, { pickup: true, preferredPickupType: 'green_beanbag' });
   assert.equal(eng.winch.pantry.motor, 0, 'belum parkir: motor diam');
-  go([10, 2.5, 0.13], 0.5);
+  go([10, 2.5, 0.139], 0.5);
+  go([10, 2.5, 0.139], 0.1);
   assert.equal(eng.winch.pantry.docked, true);
   go([10, 2.5, 0.139], 3, { pickup: true, preferredPickupType: 'green_beanbag' });
   assert.equal(eng.winch.pantry.motor, 1, 'hijau = CW');
@@ -184,12 +231,12 @@ for (const type of ['green_beanbag', 'red_beanbag']) {
     go([x0 + 0.12, 2.5, pos()[2]], 0.2);
     assert.ok(eng.externalLoad.force[1] < -0.3, `gaya timur ${eng.externalLoad.force[1]}`);
 
-    // Hook dibuka: semua jatuh di pantry (bukan zona drop) -> tidak ada skor atau unlock
+    // Hook dibuka: semua jatuh di pantry (bukan zona drop) -> tidak ada skor atau unlock, dan boleh dikait lagi
     go(pos(), 1);
     go(pos(), 2.5, { drop: true });
     assert.equal(eng.carried.length, 0);
-    assert.equal(eng.dropped.length, 6);
-    assert.ok(eng.dropped.every((p) => p.resting && p.scored && p.releasedAirborne));
+    assert.equal(eng.dropped.length, 0);
+    assert.equal(eng.events.filter((e) => e.type === 'payload_back').length, 6);
     assert.equal(eng.score, 0);
     assert.equal(eng.unlockedFoam + eng.unlockedCube, 0);
     assert.equal(eng.events.some((e) => e.type === 'payload_lost'), false);
@@ -197,13 +244,12 @@ for (const type of ['green_beanbag', 'red_beanbag']) {
   });
 }
 
-// Batas desain sekarang: di atas ~2 derajat (bersama geseran 3,5 mm) sebagian hook meleset, padahal celah corong
-// mengizinkan 6 derajat, karena pusat pengait oval ~3 derajat di samping hook. Lihat progress/022.
-test('pengaitan tetap 6 saat parkir meleset 3,5 mm dan 2 derajat', () => {
-  for (const [yaw, dx] of [[-88, 0.0035], [-92, -0.0035]]) {
+// Oval segaris hook (sesi 031): salah arah parkir sampai batas celah corong tetap terkait semua, kedua warna.
+for (const type of ['green_beanbag', 'red_beanbag']) test(`pengaitan tetap 6 ${type} saat hidung meleset 6 derajat, atau 3,5 mm dan 4 derajat`, () => {
+  for (const [yaw, dx] of [[-84, 0], [-96, 0], [-86, 0.0035], [-94, -0.0035]]) {
     const { eng, go } = driver({ q: yawQ(yaw) });
     go([10 + dx, 2.5, 0.13], 0.5);
-    go([10 + dx, 2.5, 0.139], 6.1, { pickup: true, preferredPickupType: 'green_beanbag' });
+    go([10 + dx, 2.5, 0.139], 6.1, { pickup: true, preferredPickupType: type });
     go([10 + dx, 2.5, 0.75], 2.2);
     assert.equal(eng.carried.length, 6, `yaw ${yaw}`);
   }
@@ -312,4 +358,98 @@ test('pengaitan bola dan kubus tahan salah parkir 3,5 mm dan 4 derajat', () => {
     const { eng } = pickAt({ ...s, at: [s.at[0] + 0.0035 * sg, s.at[1]], q: yawQ(yaw) }, 6);
     assert.equal(eng.carried.length, 6, `${s.type} yaw ${yaw}`);
   }
+});
+
+test('tersangkut dengan motor menyala: pengendali menahan guling dengan motor; begitu disarm, terguling', () => {
+  const ctl = load('control'), fc = new FlightController(ctl), eng = new MissionEngine(arena, missionCfg, { winch }), cfg = makeCfg();
+  cfg.mass = computeDynamicMass([flyingUnitItem(winch)], []);
+  assert.equal(ctl.failsafe.airmode.type, 'THROTTLE_THRESHOLD', 'setelan drone: stabilisasi penuh walau throttle terbawah');
+  let x = initialState({ p: arenaToNed([10 - 0.085, 2.5, 0.232]), q: WEST });
+  const force = [0, 0, 0, 0];
+  const tilt = () => (Math.acos(Math.min(1, 1 - 2 * (x[7] ** 2 + x[8] ** 2))) * 180) / Math.PI;
+  const fly = (seconds, throttle, arm, tally = false) => {
+    for (let i = 0; i < seconds / 5e-4; i++) {
+      const o = fc.step({ roll: 1500, pitch: 1500, yaw: 1500, throttle, arm, kill: false, linkOk: true, mode: 'angle', altMode: 'off' }, { q: x.slice(6, 10), w: x.slice(10, 13), p: x.slice(0, 3), v: x.slice(3, 6) });
+      const prev = x;
+      x = step(x, { throttle: o.throttle, ...eng.externalLoad }, cfg, 5e-4);
+      x = eng.step(prev, x, 5e-4, { armed: o.armed, cgBodyM: [0, 0, 0] }).state;
+      if (tally) for (let k = 0; k < 4; k++) force[k] += (cfg.motor.kT * x[IDX.W + k] ** 2) / (seconds / 5e-4);
+    }
+  };
+  fly(0.002, 1000, true);
+  fly(0.05, 1200, true); // melewati ambang airmode 1150
+  fly(1.5, 1000, true);
+  fly(0.5, 1000, true, true);
+  assert.ok(tilt() < 5, `ditahan rata, miring ${tilt()}`);
+  assert.equal(eng.winch.perched, true);
+  assert.equal(eng.winch.docked, null);
+  // hidung ke barat dan unit di barat TOP BASE: sisi depan menggantung, jadi M2 dan M4 yang mendorong
+  assert.ok(force[1] > 1.5 && force[3] > 1.5 && force[0] < 0.5 && force[2] < 0.5, `gaya motor ${force.map((f) => f.toFixed(1))}`);
+  fly(1.5, 1000, false);
+  assert.ok(tilt() > 40, `setelah disarm miring ${tilt()}`);
+  assert.equal(eng.unitDown, true);
+});
+
+/** Unit diterbangkan pengendali di mesin pantry: parkir, tarik, lalu putar hidung noseDeg (+ = searah jarum jam) sebelum naik. */
+function flight() {
+  const fc = new FlightController(load('control')), eng = new MissionEngine(arena, missionCfg, { winch }), cfg = makeCfg();
+  fc.reset?.();
+  cfg.mass = computeDynamicMass([flyingUnitItem(winch)], []);
+  const S = { eng, x: initialState({ p: arenaToNed([10.003, 2.5, 0.14]), q: WEST }) };
+  S.nose = (deg) => { const a = ((-90 + deg) * Math.PI) / 360; S.x[6] = Math.cos(a); S.x[7] = S.x[8] = 0; S.x[9] = Math.sin(a); };
+  S.fly = (seconds, throttle, act = {}, stop = null) => {
+    for (let i = 0; i < seconds / 5e-4 && !stop?.(); i++) {
+      const x = S.x;
+      const o = fc.step({ roll: 1500, pitch: 1500, yaw: 1500, throttle, arm: true, kill: false, linkOk: true, mode: 'angle', altMode: 'surface' }, { q: x.slice(6, 10), w: x.slice(10, 13), p: x.slice(0, 3), v: x.slice(3, 6) });
+      S.x = eng.step(x, step(x, { throttle: o.throttle, ...eng.externalLoad }, cfg, 5e-4), 5e-4, { armed: o.armed, cgBodyM: [0, 0, 0], ...act }).state;
+    }
+  };
+  S.high = () => -S.x[2] > 0.42;
+  return S;
+}
+
+for (const [type, g] of [['green_beanbag', 1], ['red_beanbag', -1]]) {
+  test(`hidung meleset: ${type} tidak terkait, lalu parkir ulang dengan hidung lurus mengait semuanya`, () => {
+    const S = flight(), st = S.eng.winch.pantry;
+    S.fly(0.4, 1000);
+    S.fly(6.2, 1000, { pickup: true, preferredPickupType: type });
+    S.nose(-12 * g);
+    const err = st.noseError((-90 - 12 * g) * Math.PI / 180);
+    near([err], [-12 * g], 1e-6, 'arah hidung');
+    assert.equal(st.noseSafe(err, g), false);
+    S.fly(5, 1800, {}, S.high);
+    assert.equal(S.eng.winch.hooked(), 0);
+    assert.equal(st.leftGroup(), g, 'masih menunggu di pusat');
+    S.fly(1.2, 1500);
+    S.nose(0);
+    assert.equal(st.noseSafe(st.noseError(-Math.PI / 2), g), true);
+    S.fly(7, 1200, {}, () => S.eng.winch.docked);
+    S.fly(1.5, 1000);
+    S.fly(6, 1700, {}, S.high);
+    assert.equal(S.eng.carried.length, 6, 'percobaan kedua');
+  });
+}
+
+test('payload yang lepas di pantry kembali jadi payload lapangan, bukan hilang', () => {
+  const S = flight();
+  S.fly(0.4, 1000);
+  S.fly(6.2, 1000, { pickup: true, preferredPickupType: 'green_beanbag' });
+  S.fly(5, 1800, {}, S.high);
+  assert.equal(S.eng.carried.length, 6);
+  S.fly(0.3, 1500, { drop: true });
+  S.fly(3, 1500);
+  const items = S.eng.winch.pantry.rig.bodies.filter((b) => b.g === 1).map((b) => b.item.state);
+  assert.deepEqual([...new Set(items)], ['field']);
+  assert.equal(S.eng.dropped.length, 0);
+  assert.equal(S.eng.score, 0);
+});
+
+test('mendarat keras lalu terbang lagi: status jatuh hilang', () => {
+  const S = flight();
+  S.eng.unitDown = true;
+  S.fly(0.3, 1000);
+  assert.equal(S.eng.unitDown, true, 'masih di mesin');
+  S.fly(5, 1800, {}, S.high);
+  S.fly(0.6, 1500);
+  assert.equal(S.eng.unitDown, false);
 });

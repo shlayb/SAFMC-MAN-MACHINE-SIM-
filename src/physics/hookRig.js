@@ -49,7 +49,7 @@ function segSeg(p, q, u, w) {
 
 const HEX = [30, 90, 150, 210, 270, 330].map((d) => [Math.cos(d * RAD), Math.sin(d * RAD)]);
 /** Kerucut segi enam padat (mm): [nx, ny, nz, dalam] bila titik (px, py, pz) ada di dalamnya. */
-function frustum(px, py, pz, [z0, z1, a0, a1]) {
+export function frustum(px, py, pz, [z0, z1, a0, a1]) {
   if (pz <= z0 || pz >= z1) return null;
   const s = (a0 - a1) / (z1 - z0), ca = 1 / hyp(1, s), ap = a0 - (pz - z0) * s;
   let h = -1e9, n = null;
@@ -163,14 +163,19 @@ export class HookRig {
   wake(grp, unit) {
     for (const b of this.bodies) {
       if (b.g !== grp || b.dyn) continue;
-      const lc = add(b.p, rot(b.R, b.mid));
-      let best = Infinity;
-      this.hooks.forEach((h, i) => {
-        const d = dist(lc, add(unit.o, rot(unit.R, this.hookAxis(h))));
-        if (d < best) { best = d; b.hook = i; }
-      });
+      this.pairHook(b, unit);
       b.dyn = true;
     }
+  }
+
+  /** Pasangkan carrier ke hook terdekat; diulang saat unit parkir lagi karena hidungnya bisa menghadap arah lain. */
+  pairHook(b, unit) {
+    const lc = add(b.p, rot(b.R, b.mid));
+    let best = Infinity;
+    this.hooks.forEach((h, i) => {
+      const d = dist(lc, add(unit.o, rot(unit.R, this.hookAxis(h))));
+      if (d < best) { best = d; b.hook = i; }
+    });
   }
 
   /** Ada benda yang perlu dihitung? */

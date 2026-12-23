@@ -6,6 +6,7 @@
 // Menggantikan t_pickup / t_drop untuk payload yang punya mesin. Semua angka dari data/winch.json.
 // Modul murni tanpa Three.js, deterministik.
 import { HookRig, HookServos } from '../physics/hookRig.js';
+import { UnitContact } from '../physics/unitContact.js';
 import { MachineFrame } from './zup.js';
 
 const val = (o) => o.value;
@@ -191,62 +192,12 @@ export class WinchStation {
     return -deg * this.groupOf(type) * RAD; // derajat berlawanan jarum jam -> yaw NED searah jarum jam
   }
 
-  /**
-   * Kontak unit dengan TOP BASE setelah tabrakan arena. Mengubah x (state 18 angka) di tempat.
-   * Corong memandu posisi dan yaw; di luar daerah tangkap unit duduk di puncak atau tertahan di samping.
-   */
-  constrainUnit(prev, x) {
-    const f = this.funnel, [cx, cy] = this.frame.center;
-    let dx = x[1] - cx, dy = x[0] - cy;
-    const r = Math.hypot(dx, dy), z = -x[2], prevZ = -prev[2];
-    this.docked = false;
-    if (z >= f.topZ || r >= f.blockR) { this.inFunnel = false; return { onGround: false, impact: 0 }; }
-
-    if (!this.inFunnel) {
-      if (prevZ < f.topZ - 1e-6 && Math.hypot(prev[1] - cx, prev[0] - cy) >= f.blockR) {
-        x[0] = prev[0]; x[1] = prev[1]; x[3] = 0; x[4] = 0; // tertahan sisi TOP BASE
-        return { onGround: false, impact: 0 };
-      }
-      if (r > f.captureR) return this.settle(x, f.topZ); // bibir corong duduk di puncak TOP BASE
-      this.inFunnel = true;
-    }
-    const depth = Math.max(0, z - this.dockZ), rMax = f.gap + f.slope * depth;
-    if (r > rMax) {
-      const nx = dx / r, ny = dy / r, vr = x[4] * nx + x[3] * ny;
-      dx = nx * rMax; dy = ny * rMax;
-      x[1] = cx + dx; x[0] = cy + dy;
-      if (vr > 0) { x[4] -= vr * nx; x[3] -= vr * ny; }
-    }
-    this.limitYaw(x, rMax);
-    if (z > this.dockZ) return { onGround: false, impact: 0 };
-    this.docked = true;
-    return this.settle(x, this.dockZ);
-  }
-
-  /** Celah segi enam membatasi salah arah yaw; makin turun makin lurus. */
-  limitYaw(x, gap) {
-    const max = 30 - Math.acos(Math.min(1, Math.cos(30 * RAD) * (1 + gap / this.funnel.base))) / RAD;
-    if (max >= 30) return;
-    const [w, a, b, c] = [x[6], x[7], x[8], x[9]];
-    const yaw = Math.atan2(2 * (w * c + a * b), 1 - 2 * (b * b + c * c));
-    let err = yaw - this.alignedYaw(yaw);
-    err = Math.atan2(Math.sin(err), Math.cos(err));
-    const lim = max * RAD;
-    if (Math.abs(err) <= lim) return;
-    const t = (Math.sign(err) * lim - err) / 2, s = Math.sin(t), k = Math.cos(t);
-    // rotasi terhadap sumbu D dunia: q = qz(t) * q
-    x[6] = k * w - s * c; x[7] = k * a - s * b; x[8] = k * b + s * a; x[9] = k * c + s * w;
-    if (x[12] * err > 0) x[12] = 0;
-  }
-
-  settle(x, z) {
-    const impact = Math.max(0, x[5]);
-    x[2] = -z;
-    x[3] = 0; x[4] = 0; if (x[5] > 0) x[5] = 0;
-    x[10] = x[11] = x[12] = 0;
-    const yaw = Math.atan2(2 * (x[6] * x[9] + x[7] * x[8]), 1 - 2 * (x[8] * x[8] + x[9] * x[9]));
-    x[6] = Math.cos(yaw / 2); x[7] = 0; x[8] = 0; x[9] = Math.sin(yaw / 2);
-    return { onGround: true, impact };
+  /** Perbarui status dok dari kontak: parkir = rata, bertumpu di BASE, dan di dalam celah corong. */
+  updateDock(unit, seated) {
+    const f = this.funnel, r = Math.hypot(unit.o[0], unit.o[1]), z = unit.o[2], up = unit.R[8];
+    this.inFunnel = z < f.topZ && z > this.dockZ - 0.02 && r < f.captureR + 0.004 && up > 0.94;
+    this.docked = this.inFunnel && seated && r < f.gap + 0.003 && Math.abs(z - this.dockZ) < 0.012 && up > 0.998
+      && Math.hypot(unit.v[0], unit.v[1], unit.v[2]) < 0.06;
   }
 
   // ---- Motor ----
@@ -285,6 +236,36 @@ export class WinchStation {
   }
 
   hooked() { return this.rig.bodies.filter((b) => b.on).length; }
+
+  /**
+   * Payload yang tertinggal di pusat: tidur saat unit jauh (hemat hitungan), bangun lagi saat unit mendekat,
+   * jadi pengaitan bisa dicoba ulang. Benda yang masih di rail tidak ikut.
+   */
+  tendLeft(x, cgBody, isLeft) {
+    const near = -x[2] < 0.6 && Math.hypot(x[1] - this.frame.center[0], x[0] - this.frame.center[1]) < 0.6;
+    let unit = null;
+    for (const b of this.rig.bodies) {
+      if (!b.dyn || !isLeft(b)) continue;
+      if (!near) { if (b.rest > 0.5) b.asleep = true; continue; }
+      if (b.asleep) { b.asleep = false; b.rest = 0; }
+      if (!b.on && -x[2] > this.funnel.topZ) this.rig.pairHook(b, unit ??= this.frame.unitFromState(x, cgBody));
+    }
+  }
+
+  /** Kelompok yang tertinggal di pusat setelah unit pernah naik, atau 0. */
+  leftGroup() { return this.rig.bodies.find((b) => b.dyn && b.item?.state === 'field' && this.lifted[b.g])?.g ?? 0; }
+
+  /** Arah hidung terhadap rail (derajat, + = terlalu ke kanan/searah jarum jam). Hook hanya sejajar tiap 60 derajat. */
+  noseError(yawRad) {
+    const d = (yawRad - this.alignedYaw(yawRad)) / RAD;
+    return d - 360 * Math.round(d / 360);
+  }
+
+  /** Apakah arah hidung sekarang aman untuk mengait kelompok g? Batas dari data/winch.json. */
+  noseSafe(errDeg, g) {
+    const [bad, good] = val(this.cfg.hook.nose_window_deg), e = this.station ? null : errDeg * g;
+    return e === null ? Math.abs(errDeg) < good : e > bad && e < good;
+  }
 }
 
 /** Semua mesin di arena plus servo hook unit terbang. */
@@ -293,6 +274,8 @@ export class WinchSystem {
     this.cfg = cfg;
     this.gearZ = val(cfg.flying_unit.gear_height_mm) / 1000;
     this.subH = val(cfg.sim.substep_s);
+    this.contact = new UnitContact(cfg);
+    this.tipCos = Math.cos(val(cfg.unit_contact.tip_over_deg) * RAD);
     this.servos = new HookServos(cfg);
     const ids = ['pantry', ...Object.keys(cfg.stations ?? {})];
     this.stations = ids.map((id) => new WinchStation(id, arena, cfg, missionCfg, this.servos));
@@ -305,8 +288,18 @@ export class WinchSystem {
     for (const s of this.stations) { s.servos = this.servos; s.reset(); }
     this.acc = 0;
     this.hookAcc = 0;
-    this.unit = null;
-    this.wrench = { force: [0, 0, 0], moment: [0, 0, 0] };
+    this.payloadWrench = { force: [0, 0, 0], moment: [0, 0, 0] };
+    this.contactWrench = { force: [0, 0, 0], moment: [0, 0, 0] };
+    this.groundT = 0; // lama sejak terakhir menyentuh (s)
+    this.tipT = 0;
+    this.perchT = 0;
+    this.perched = false;
+  }
+
+  /** Gaya dan momen total untuk physics/drone.js: payload di hook + kontak badan. */
+  get wrench() {
+    const a = this.payloadWrench, b = this.contactWrench, sum = (k) => a[k].map((v, i) => v + b[k][i]);
+    return { force: sum('force'), moment: sum('moment') };
   }
 
   /** Mesin yang menangani jenis payload ini, atau null (payload memakai timer lama). */
@@ -319,27 +312,63 @@ export class WinchSystem {
   *bodies() { for (const s of this.stations) for (const b of s.rig.bodies) yield b; }
   hooked() { return this.stations.reduce((n, s) => n + s.hooked(), 0); }
 
-  constrainUnit(prev, x) {
+  /**
+   * Gaya kontak badan unit pada state x (setelah tabrakan dinding). Dipakai drone.js pada langkah berikutnya.
+   * Mengembalikan { onGround, impact, tipped }: impact = laju turun saat mulai menyentuh, tipped = terguling.
+   */
+  contactStep(x, cgBody, dt) {
+    const F = [0, 0, 0], M = [0, 0, 0], q = [x[6], x[7], x[8], x[9]];
+    let touch = 0, bodyN = 0, up = 1, tipOnly = false;
+    // mesin terdekat menangani lantai sekaligus; mesin lain di zona berjauhan
+    let near = this.stations[0], best = Infinity;
     for (const s of this.stations) {
-      const r = s.constrainUnit(prev, x);
-      if (r.onGround) return r;
+      const d = Math.hypot(x[1] - s.frame.center[0], x[0] - s.frame.center[1]);
+      if (d < best) { best = d; near = s; }
+      s.docked = false;
+      s.inFunnel = false;
     }
-    return { onGround: false, impact: 0 };
+    if (-x[2] < 0.5) {
+      const unit = near.frame.unitFromState(x, cgBody), c = this.contact.compute(unit, best < 0.4);
+      const w = near.frame.wrenchToPhysics(c.F, c.T, q);
+      for (let i = 0; i < 3; i++) { F[i] = w.force[i]; M[i] = w.moment[i]; }
+      touch = c.floorN + c.seatN + c.tipN + c.bodyN;
+      bodyN = c.bodyN;
+      this.tipHold = c.tipN > 0 ? 0 : (this.tipHold ?? 1) + dt;
+      tipOnly = this.tipHold < 0.05 && c.floorN + c.seatN === 0;
+      up = unit.R[8];
+      this.seatT = c.seatN > 0 ? 0 : (this.seatT ?? 1) + dt; // bibir bisa berkedip lepas-sentuh sesaat
+      if (best < 0.4) near.updateDock(unit, this.seatT < 0.03);
+    }
+    // tersangkut: bertumpu di ujung TOP BASE, bukan di dalam corong; hanya tegak selama motor menahan guling
+    this.perchT = tipOnly && !near.inFunnel && up > this.tipCos ? this.perchT + dt : 0;
+    this.perched = this.perchT > 0.4;
+    const before = this.groundT;
+    this.groundT = touch > 0 ? 0 : before + dt;
+    this.contactWrench = { force: F, moment: M };
+    this.tipT = touch > 0 && up < this.tipCos ? this.tipT + dt : 0;
+    return { onGround: this.groundT < 0.03, impact: touch > 0 && before > 0.05 ? Math.max(0, x[5]) : 0, tipped: this.tipT > 0.3, bodyN };
   }
 
   /** Buka hook yang membawa benda b. */
   release(b) { this.servos.open(b.hook, val(this.cfg.hook.open_hold_s), b.side); }
+  /** Buka semua hook (saklar lepas ditahan tanpa muatan). Arah putar mengikuti payload yang menunggu di mesin terdekat. */
+  openAll(x) {
+    const d = (s) => Math.hypot(x[1] - s.frame.center[0], x[0] - s.frame.center[1]);
+    const near = this.stations.reduce((a, b) => (d(b) < d(a) ? b : a));
+    const left = near.rig.bodies.find((b) => b.dyn && b.item?.state === 'field');
+    for (let i = 0; i < 6; i++) this.servos.open(i, 0.05, left?.side ?? 1);
+  }
   releasing(b) { return this.servos.isOpen(b.hook); }
 
   /**
    * Majukan motor, servo, dan fisika payload selama dt.
    * x: state drone setelah tabrakan; cgBody: CG terhadap origin badan (FRD).
-   * Hasil gaya/momen untuk langkah fisika berikutnya ada di this.wrench.
+   * Gaya payload disimpan di payloadWrench; total ada di this.wrench.
    */
   step(dt, x, cgBody) {
     for (const s of this.stations) s.stepMotor(dt, x, cgBody);
     this.acc += dt;
-    if (this.acc < this.subH - 1e-9) return this.wrench;
+    if (this.acc < this.subH - 1e-9) return;
     const h = this.acc;
     this.acc = 0;
     this.servos.step(h);
@@ -355,7 +384,6 @@ export class WinchSystem {
       for (let i = 0; i < 3; i++) { force[i] += w.force[i]; moment[i] += w.moment[i]; }
       if (check) s.rig.updateHooked(unit);
     }
-    this.wrench = { force, moment };
-    return this.wrench;
+    this.payloadWrench = { force, moment };
   }
 }

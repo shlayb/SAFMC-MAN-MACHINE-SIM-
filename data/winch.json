@@ -8,7 +8,7 @@
 
   "machine": {
     "machine_yaw_deg": { "value": 30, "source": "keputusan", "ref": "Memutar mesin 30 derajat agar rail hijau (15+60j) dan merah (-15+60j) jatuh tepat di warna yang sama pada data/arena.json" },
-    "dock_yaw_bias_deg": { "value": -2, "source": "estimasi", "ref": "Pilot parkir digeser 2 derajat searah jarum jam untuk hijau (sebaliknya untuk merah), karena oval beanbag ~3 derajat di samping hook. Isi 0 bila oval sudah digeser." },
+    "dock_yaw_bias_deg": { "value": 0, "source": "keputusan", "ref": "0 karena oval sudah segaris hook (sesi 031). Dulu -2 saat oval ~3 derajat di samping hook." },
     "rail_count": { "value": 12, "source": "keputusan", "ref": "HANDOFF penarik: tiap 30 derajat mulai 15 derajat" },
     "slider_start_mm": { "value": 685, "source": "keputusan", "ref": "ARENA V3: jari-jari slider saat beanbag di lingkaran 1,5 m" },
     "slider_end_mm": { "value": 100, "source": "keputusan", "ref": "ARENA V3: slider mentok ke BASE (jarak tarik 585 mm)" },
@@ -68,7 +68,7 @@
   },
 
   "carrier_loop": {
-    "center_mm": { "value": [106, 0], "source": "estimasi", "ref": "Usulan desain bola/kubus: pusat oval tepat di garis hook (pengait beanbag ~3 derajat di samping)" },
+    "center_mm": { "value": [106, 0], "source": "estimasi", "ref": "Usulan desain bola/kubus: pusat oval tepat di garis hook" },
     "note": "Bentuk oval (a, b, dinding, tinggi) sama dengan carrier.loop_mm."
   },
 
@@ -90,7 +90,7 @@
     "mass_kg": { "value": 0.024, "source": "estimasi", "ref": "volume model x PETG; batas booklet 0,25 kg" },
     "com_mm": { "value": [72, -15.8, 31], "source": "estimasi", "ref": "titik berat beanbag + carrier di koordinat slider kelompok CCW" },
     "box_mm": { "value": [13.3, 136.5, -29.6, -2.2, 0, 61.2], "source": "keputusan", "ref": "keranjang: x0, x1, y0, y1, z0, z1" },
-    "loop_mm": { "value": { "x": 4, "y": -22, "a": 18, "b": 13.8, "wall": 2, "h": 4, "z": 85 }, "source": "keputusan", "ref": "pengait oval mendatar memanjang ke depan, 1 cm di atas ujung hook" },
+    "loop_mm": { "value": { "x": 4, "y": -28, "a": 18, "b": 13.8, "wall": 2, "h": 4, "z": 85 }, "source": "keputusan", "ref": "pengait oval mendatar memanjang ke depan, 1 cm di atas ujung hook; y digeser dari -22 ke -28 supaya segaris hook (pemilik, sesi 031)" },
     "loop_bar_radius_mm": { "value": 1, "source": "keputusan" }
   },
 
@@ -104,6 +104,7 @@
     "lip_mm": { "value": [[11.6, 9], [11.6, 14.8]], "source": "keputusan", "ref": "bibir 5 mm di sisi servo; tanpa ini payload lepas" },
     "lip_radius_mm": { "value": 1.2, "source": "keputusan" },
     "servo_up_deg": { "value": 0, "source": "keputusan", "ref": "hook menghadap ke atas" },
+    "nose_window_deg": { "value": [-6, 6], "source": "uji", "ref": "uji simulasi sesi 031, bukan alat asli: 6 dari 6 hijau dan merah pada -7 sampai +7 derajat, dikurangi 1; bola dan kubus -6 sampai +6" },
     "servo_open_deg": { "value": 125, "source": "keputusan", "ref": "putaran untuk melepas" },
     "servo_speed_dps": { "value": 300, "source": "estimasi", "ref": "kecepatan servo mikro berbeban ringan" },
     "open_hold_s": { "value": 1.4, "source": "estimasi", "ref": "hook dibiarkan terbuka selama ini lalu kembali ke 0" }
@@ -124,6 +125,19 @@
     "air_drag_linear": { "value": 0.004, "source": "estimasi", "ref": "N s/m" },
     "air_drag_quadratic": { "value": 0.0055, "source": "estimasi", "ref": "N s^2/m^2" },
     "angular_damping": { "value": 0.00025, "source": "estimasi", "ref": "redaman isi beanbag, N m s" }
+  },
+
+  "unit_contact": {
+    "note": "Kontak badan unit terbang dengan lantai, BASE, dan TOP BASE. Tiap titik menumpu sendiri, jadi unit yang bertumpu di satu sisi terguling.",
+    "seat_height_mm": { "value": 34, "source": "keputusan", "ref": "ARENA V3: bibir corong saat parkir penuh" },
+    "seat_radius_mm": { "value": 104, "source": "keputusan", "ref": "ARENA V3: jari-jari lengan BASE yang menahan bibir corong" },
+    "shell_wall_mm": { "value": 9, "source": "estimasi", "ref": "sedalam ini TOP BASE masih dianggap menekan dinding dalam; lebih dari itu ia di luar corong" },
+    "body_points_mm": { "value": [[151, 136, 8], [-151, 136, 8], [151, -136, 8], [-151, -136, 8], [175, 77, 30], [-175, 77, 30], [175, -77, 30], [-175, -77, 30], [92, 160, 30], [-92, 160, 30], [92, -160, 30], [-92, -160, 30], [20, 85, 90], [-20, 85, 90], [20, -39, 90], [-20, -39, 90]], "source": "keputusan", "ref": "titik terluar guard dan atas baterai dari CAD drone, sumbu unit" },
+    "stiffness_n_m": { "value": 4000, "source": "estimasi", "ref": "tiap titik, pegas kontak numerik" },
+    "damping_ns_m": { "value": 50, "source": "estimasi", "ref": "tiap titik; satu titik memantul sekitar 0,25" },
+    "floor_friction": { "value": 0.5, "source": "estimasi" },
+    "shell_friction": { "value": 0.2, "source": "estimasi", "ref": "corong terhadap TOP BASE, plastik cetak" },
+    "tip_over_deg": { "value": 45, "source": "estimasi", "ref": "miring lebih dari ini sambil menyentuh selama 0,3 detik = terguling (crash)" }
   },
 
   "sim": {

@@ -20,7 +20,7 @@ const DIM={
  box:[13.3,136.5,-29.6,-2.2,0,61.2],
  // Pengait mendatar berbentuk elips yang memanjang ke depan (searah payload), koordinat slider kelompok CCW:
  // pusat, setengah panjang, setengah lebar lubang, tebal dinding, tinggi. Kelompok CW memakai cerminannya.
- oval:{x:4,y:-22,a:18,b:13.8,wall:2,h:4},loopZ:85, // sisi bawah oval 83 mm, ujung hook 0 derajat 72,9 mm: celah 1 cm
+ oval:{x:4,y:-28,a:18,b:13.8,wall:2,h:4},loopZ:85, // sisi bawah oval 83 mm, ujung hook 0 derajat 72,9 mm: celah 1 cm
  barR:1,
  // Hook sebagai kapsul pada bidangnya: [jarak radial dari 69,3 mm, jarak dari poros servo]
  hook:[[15,9],[25,12.2],[30.2,17.5],[32,22],[32.5,28]],hookR:2.6,hub:[[13.9,-1.5],[13.9,7.5]],hubR:3.4,

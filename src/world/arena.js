@@ -217,7 +217,7 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
   const overflies = detectWallOverflies(prevXY, [ax, ay], az, arena, wallHeight);
 
   // 4. Kontak lantai (z <= floorZ, default 0)
-  if (az <= floorZ) {
+  if (!opts.softFloor && az <= floorZ) { // softFloor: lantai ditangani kontak gaya (physics/unitContact.js)
     onGround = true;
     const vDown = -vz;
     const tilt = tiltAngleDeg([x[6], x[7], x[8], x[9]]);

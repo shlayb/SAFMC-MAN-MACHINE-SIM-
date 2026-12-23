@@ -17,7 +17,11 @@
   - Pilot Virtual: 48/48 dalam 2 trip pada 15 dari 16 run (fisika sintetis).
   - `npm test`: 63 tes lulus.
 - Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
-- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
+- Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
+- Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
+- Laser merah di tengah X mount (sesi 028), hanya tampilan.
+- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).

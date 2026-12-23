@@ -64,6 +64,9 @@ function partGeometry({ p, i }, smooth = false) {
 // Dudukan motor pada frame drone (mm): poros di (+-92, +-77), muka atas lengan z = 6, pola baut miring 5 derajat
 const MOTOR = { x: 92, y: 77, armTop: 6, foot: 6.02, propSeat: 12.2, propR: 65.1 };
 
+// Modul laser 6 x 10,5 mm di tengah X mount, menghadap ke bawah lewat rongga corong. z terhadap origin unit (mm).
+const LASER = { top: -16, len: 10.5, r: 3, rangeM: 12 };
+
 const box = (sx, sy, sz, x, y, z, m) => {
   const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
   o.position.set(x, y, z);
@@ -158,6 +161,8 @@ class MachineVisual {
     this.items = [];
     this.spools = {};
     this.pantry = st.id === 'pantry';
+    this.hub = []; // bagian di pusat yang bisa kena laser
+    this.railMeshes = [];
     const m = this.group;
     const rimOf = (b) => Math.max(20.5, b.woundMm + 0.8);
     const layout = this.pantry ? [[-1, 10, C.spoolB], [1, 26, C.spoolA]] : [[1, 26, st.id === 'oven' ? C.spoolC : C.spoolD]];
@@ -168,7 +173,9 @@ class MachineVisual {
       m.add(q);
       this.spools[g] = q;
     }
-    m.add(cyl(35, 5.5, 42, C.metal, 6), cyl(12.4, 23, 47.5, C.metal), cyl(12.2, 31, 70.5, C.dark), cyl(4, 40, 6, C.metal));
+    const plate = cyl(35, 5.5, 42, C.metal, 6), motor = cyl(12.2, 31, 70.5, C.dark);
+    this.hub.push(plate, motor);
+    m.add(plate, cyl(12.4, 23, 47.5, C.metal), motor, cyl(4, 40, 6, C.metal));
     for (let i = 0; i < 6; i++) {
       const q = new THREE.Group();
       q.rotation.z = i * 60 * RAD;
@@ -206,7 +213,9 @@ class MachineVisual {
   addPantryRail(b, j) {
     const q = new THREE.Group(), g = b.g, k = b.k * RAD, r1 = b.com[0] - 72;
     q.rotation.z = k;
-    q.add(rod([90, -13.4 * g, 12.5], [820, -13.4 * g, 12.5], 3.9, C.rail), box(25, 25, 25, 817, -13.4 * g, 12.5, C.rail));
+    const rail = rod([90, -13.4 * g, 12.5], [820, -13.4 * g, 12.5], 3.9, C.rail);
+    this.railMeshes.push(rail);
+    q.add(rail, box(25, 25, 25, 817, -13.4 * g, 12.5, C.rail));
     const sled = new THREE.Group();
     sled.scale.y = -g;
     q.add(sled);
@@ -232,7 +241,9 @@ class MachineVisual {
       const t = Math.max(-95, (p[0] - ex) * ux + (p[1] - ey) * uy), c = P(t), D = Math.hypot(c[0] - p[0], c[1] - p[1]);
       if (D < best) { best = D; foot = { p, c, t }; }
     }
-    this.group.add(rod(foot.c, P(b.travelMm + 62), 3.9, C.rail), rod([...foot.p, 12.5], foot.c, 7, C.shoe));
+    const rail = rod(foot.c, P(b.travelMm + 62), 3.9, C.rail);
+    this.railMeshes.push(rail);
+    this.group.add(rail, rod([...foot.p, 12.5], foot.c, 7, C.shoe));
     const post = new THREE.Group(), [px, py] = P(b.travelMm + 58);
     post.position.set(px, py, 0);
     post.rotation.z = d;
@@ -253,11 +264,14 @@ class MachineVisual {
     this.group.add(sled);
     const a = Math.atan2(foot.p[1], foot.p[0]);
     const e = this.addRope(b, new THREE.Vector3(24 * Math.cos(a), 24 * Math.sin(a), 31), (left) => P(left - 40, 13));
+    e.sled = sled;
     e.move = (left) => sled.position.set(hub * Math.cos(h) + ux * left, hub * Math.sin(h) + uy * left, 0);
   }
 
   addCad(base, top, sled) {
-    this.group.add(new THREE.Mesh(base, C.house), new THREE.Mesh(top, C.house));
+    const parts = [new THREE.Mesh(base, C.house), new THREE.Mesh(top, C.house)];
+    this.hub.push(...parts);
+    this.group.add(...parts);
     for (const r of this.rails) if (r.cad) r.sled.add(new THREE.Mesh(sled, r.b.g > 0 ? C.sledA : C.sledB));
   }
 
@@ -298,6 +312,7 @@ export class WinchVisuals {
     this.hooks = [];
     this.props = [];
     this.buildUnit();
+    this.buildLaser();
   }
 
   /** Bangun ulang mesin sesuai WinchSystem misi (null = tidak ada mesin). */
@@ -306,6 +321,7 @@ export class WinchVisuals {
     this.machines = winch ? winch.stations.map((st) => new MachineVisual(st, this.cfg, this.scene)) : [];
     if (this.cad) for (const m of this.machines) m.addCad(...this.cad);
     this.unit.visible = winch !== null;
+    this.dot.visible = false;
     this.shade();
   }
 
@@ -326,6 +342,54 @@ export class WinchVisuals {
         this.props.push({ g, b, s, disc });
       }
     }
+  }
+
+  buildLaser() {
+    const L = LASER, z = L.top - L.len;
+    this.unit.add(cyl(L.r, L.len, z, C.dark, 16));
+    // sinar mengikuti badan drone; titiknya diletakkan di permukaan pertama yang kena
+    const red = (o) => new THREE.MeshBasicMaterial({ color: 0xff1414, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+    this.beam = new THREE.Mesh(unitRod, red(0.5));
+    this.beam.position.z = z;
+    this.beam.rotation.x = Math.PI;
+    this.unit.add(this.beam);
+    this.dot = new THREE.Group();
+    for (const [r, o] of [[0.007, 1], [0.018, 0.35]]) this.dot.add(new THREE.Mesh(new THREE.CircleGeometry(r, 24), red(o)));
+    this.scene.add(this.dot);
+    this.ray = new THREE.Raycaster();
+    this.laserHit = null; // { distM, x, y, z } titik jatuh sinar pada denah arena
+  }
+
+  /** Hitung titik jatuh laser: lantai, mesin penarik, atau payload, mana yang lebih dulu. */
+  syncLaser(on) {
+    this.beam.visible = this.dot.visible = on;
+    this.laserHit = null;
+    if (!on) return;
+    this.unit.updateWorldMatrix(true, false);
+    const from = this.unit.localToWorld(new THREE.Vector3(0, 0, LASER.top - LASER.len)), dir = new THREE.Vector3(0, 0, -1).transformDirection(this.unit.matrixWorld);
+    let dist = dir.y < -0.02 ? Math.min(LASER.rangeM, (from.y - 0.005) / -dir.y) : LASER.rangeM;
+    const normal = new THREE.Vector3(0, 1, 0);
+    const targets = [], near = (o, r) => Math.hypot(o.position.x - from.x, o.position.z - from.z) < r;
+    for (const m of this.machines) {
+      // hanya yang bisa berada di bawah sinar: BASE dan TOP BASE di pusat, rail dan slider di sekitarnya, payload terdekat
+      const at = Math.hypot(m.group.position.x - from.x, m.group.position.z - from.z);
+      if (at < 0.14) targets.push(...m.hub);
+      if (at > 0.08 && at < 1.3) targets.push(...m.rails.map((r) => r.sled).filter(Boolean), ...m.railMeshes);
+      for (const o of m.items) if (near(o, 0.12)) targets.push(o);
+    }
+    this.ray.set(from, dir);
+    this.ray.far = dist;
+    const hit = this.ray.intersectObjects(targets, true)[0];
+    if (hit) {
+      dist = hit.distance;
+      if (hit.face) normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      if (normal.dot(dir) > 0) normal.negate();
+    }
+    this.beam.scale.set(0.9, 0.9, dist * 1000);
+    this.dot.visible = dist < LASER.rangeM;
+    this.dot.position.copy(from).addScaledVector(dir, dist).addScaledVector(normal, 0.0015);
+    this.dot.quaternion.setFromUnitVectors(Z1, normal);
+    this.laserHit = { distM: dist, x: this.dot.position.x, y: -this.dot.position.z, z: this.dot.position.y, on: hit ? 'mesin' : 'lantai' };
   }
 
   /** Muat bentuk CAD; simulasi tetap jalan bila gagal (hanya bentuk pengganti yang tampil). */
@@ -385,12 +449,13 @@ export class WinchVisuals {
   }
 
   /** Samakan gambar dengan keadaan WinchSystem. armed: putar baling-baling. */
-  sync(w, armed, dt) {
+  sync(w, armed, dt, laser = true) {
     for (const m of this.machines) m.sync();
     this.hooks.forEach((h, i) => { h.rotation.z = w.servos.hooks[i].b * RAD; });
     for (const p of this.props) {
       if (armed) p.b.rotation.z += p.s * dt * 55;
       p.disc.visible = armed;
     }
+    this.syncLaser(laser);
   }
 }

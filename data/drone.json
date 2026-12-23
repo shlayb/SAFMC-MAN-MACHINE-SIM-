@@ -70,6 +70,11 @@
   "camera_fpv": {
     "fov_deg": { "value": null, "source": "TBD" },
     "tilt_deg": { "value": null, "source": "TBD" },
+    "servo": {
+      "note": "Kamera dipasang di servo dan diatur saklar 3 posisi remote [Keputusan pemilik 2026-12-23]. Sudut dan kecepatan belum diukur.",
+      "angles_deg": { "value": [20, 0, -70], "source": "estimasi", "ref": "Mendongak positif. Urutan posisi saklar: atas, tengah, bawah. Usulan: jelajah, hover, parkir (TOP BASE dan titik laser terlihat bersamaan). Bisa diubah di jendela Kalibrasi remote." },
+      "speed_dps": { "value": 300, "source": "estimasi", "ref": "servo mikro berbeban ringan" }
+    },
     "latency_ms": { "value": null, "source": "TBD", "note": "Simulasi latensi video P2 [V-04]." }
   }
 }

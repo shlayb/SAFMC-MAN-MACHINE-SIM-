@@ -11,4 +11,5 @@
 - [x] 5.5 Pilot virtual (G-9): stick otomatis mirip manusia mode Angle, lintas arena & cetak skor tanpa crash/overfly (sesi 018; mode Acro & kalibrasi log manusia menyusul)
 - [x] 5.6 Pengambilan beanbag di pantry: mesin penarik, dok TOP BASE, 6 hook servo, beban berayun ke fisika drone (sesi 022).
 - [x] 5.7 Mesin penarik bola foam dan kubus, antar satu per counter, misi penuh 48/48 oleh Pilot Virtual (sesi 023). Belum: CAD rail dan carrier, massa, gesekan, dan titik jatuh hasil ukur
+- [x] 5.8 Kalibrasi remote TX16S, servo kamera, laser corong, kontak badan drone (bisa terguling), pengaitan ulang, oval segaris hook (sesi 027-031). Belum: uji ukur gesekan dan kekakuan kontak
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

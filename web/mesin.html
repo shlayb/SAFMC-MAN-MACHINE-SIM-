@@ -80,9 +80,9 @@ nav{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--lin
 
 <section id="carrier"><h2>Hook menghadap ke atas menarik pengait mendatar</h2><ol class="steps">
 <li><h3>Keranjang untuk beanbag terlipat</h3><p>Muat beanbag 120 × 24,5 × 60 mm, diselipkan ke bawah strip depan. Panjang keseluruhan 153 mm, di bawah batas booklet 200 mm. Beratnya sekitar 24 g, batasnya 250 g.</p></li>
-<li><h3>Oval 1 cm di atas hook</h3><p>Elips mendatar, dinding 2 mm, lubang 36 × 27,6 mm. Sisi bawahnya 83 mm dari lantai, sedangkan ujung hook 73 mm, jadi oval lewat di atas hook tanpa menyentuh.</p></li>
+<li><h3>Oval 1 cm di atas hook</h3><p>Elips mendatar, dinding 2 mm, lubang 36 × 27,6 mm. Pusatnya segaris dengan hook, jadi hidung drone boleh meleset 6° ke kiri atau kanan. Sisi bawahnya 83 mm dari lantai, sedangkan ujung hook 73 mm, jadi oval lewat di atas hook tanpa menyentuh.</p></li>
 <li><h3>Servo diam di 0°</h3><p>Hook selalu menghadap ke atas. Saat drone naik, hook masuk ke oval dari bawah dan langsung mengait. Servo baru berputar 125° ketika payload dilepas.</p></li>
-<li><h3>Ujung depan menahan beban</h3><p>Ketika drone naik, ujung depan oval jatuh ke lekuk hook. Lengkungnya membuat hook selalu kembali ke tengah. Ujung ini segaris dengan titik berat, jadi payload tidak miring ke samping.</p></li>
+<li><h3>Ujung depan menahan beban</h3><p>Ketika drone naik, ujung depan oval jatuh ke lekuk hook. Lengkungnya membuat hook selalu kembali ke tengah. Titik berat payload sekitar 12 mm di samping ujung ini, jadi payload miring ke samping sekitar 7° saat tergantung.</p></li>
 <li><h3>Hook perlu bibir 5 mm</h3><p>Hook yang sekarang datar di sisi servo. Di simulasi, pengait merosot ke sana dan lepas. Bibir kuning menutup sisi itu.</p></li>
 <li><h3>Cetak berdiri, kiri dan kanan</h3><p>Tutup ujung menempel di meja cetak dan pengait di atas. Oval tumbuh dari rusuk miring di belakangnya, jadi tidak perlu support. Carrier hijau dan merah saling bercermin.</p></li></ol></section>
 
@@ -183,6 +183,11 @@ if(T&&T.OrbitControls){try{
   const geo=(n,h)=>{let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(q[n].p.map(v=>v/100),3));g.setIndex(q[n].i);if(!h)g=g.toNonIndexed();g.computeVertexNormals();return g},G={};for(const n in q)G[n]=geo(n,n=='prop');
   const add=(o,n,m)=>{const e=new T.Mesh(G[n],m);e.castShadow=e.receiveShadow=true;o.add(e);return e};
   for(const[b,s,,g]of props){add(g,'base',O.screw);add(g,'winding',O.copper);add(b,'shaft',O.metal);add(b,'bell',O.metal);add(b,'can',O.can);const p=add(b,'prop',O.prop);p.position.z=12.2;p.scale.x=-s}look()}).catch(e=>console.error('motor-prop',e));
+ // Laser merah di tengah X mount, lurus ke bawah lewat rongga corong. Titik jatuh: lantai atau bagian mesin di bawahnya
+ const lz=new T.Group(),lmat=o=>new T.MeshBasicMaterial({color:0xff1414,transparent:true,opacity:o,depthWrite:false,side:T.DoubleSide}),lbeam=new T.Mesh(unit(.9),lmat(.5)),ldot=new T.Group(),lray=new T.Raycaster();
+ {const md=new T.Mesh(new T.CylinderGeometry(3,3,10.5,16),O.servo);md.rotation.x=PI/2;md.position.z=-21.25;lbeam.position.z=-26.5;lbeam.rotation.x=PI;lz.add(md,lbeam);fly.add(lz);for(const[r,o]of[[7,1],[18,.35]])ldot.add(new T.Mesh(new T.CircleGeometry(r,24),lmat(o)));sc.add(ldot)}
+ const laser=()=>{const on=drone.visible;lz.visible=ldot.visible=on;if(!on)return;fly.updateMatrixWorld();const a=fly.localToWorld(new T.Vector3(0,0,-26.5)),d=new T.Vector3(0,0,-1).transformDirection(fly.matrixWorld);let L=d.z<-.02?a.z/-d.z:3000;const n=new T.Vector3(0,0,1);lray.set(a,d);lray.far=L;const near=o=>Math.hypot(o.position.x-a.x,o.position.y-a.y)<110,h=lray.intersectObjects([...(Math.hypot(a.x,a.y)<130?[parts.motor,parts.top,parts.shaft,house].filter(Boolean):[]),...items.filter(near)],true).find(h=>h.face&&h.object.visible);
+  if(h){L=h.distance;n.copy(h.face.normal).transformDirection(h.object.matrixWorld);if(n.dot(d)>0)n.negate()}lbeam.scale.set(1,1,L);ldot.position.copy(a).addScaledVector(d,L).addScaledVector(n,1);ldot.quaternion.setFromUnitVectors(Z1,n)};
  let SM=SIM.create();const swing=()=>hooks.forEach((o,i)=>o.rotation.z=rad(SM.hooks[i].b));
  // Carrier payload. Koordinat slider kelompok CCW; kelompok CW memakai cerminannya
  let carVol=0;
@@ -192,7 +197,7 @@ if(T&&T.OrbitControls){try{
  function carrier(){const g=new T.Group(),[x0,x1,y0,y1,z0,z1]=D0.box,hz=D0.loopZ-D0.oval.h/2,xs=[34,62,90,118];
   g.add(ext(poly([[x0,y1],[x0,-26],[22,-26],[30,y0],[x1,y0],[x1,y1]],xs.map(x=>[x,-15.9,9.5])),1.2,0,O.car));
   g.add(slab(poly([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],xs.map(x=>[x,31,13])),1.2,[1,0,0],[0,0,1],[0,y1,0]),slab(poly([[30,z0],[x1,z0],[x1,z1],[30,z1]],xs.slice(1).map(x=>[x,31,13])),1.2,[1,0,0],[0,0,1],[0,y0+1.2,0]));
-  g.add(slab(poly([[y0,z0],[y1,z0],[y1,z1],[y0,z1]],[[-15.9,18,8],[-15.9,43,8]]),1.5,[0,1,0],[0,0,1],[x1-1.5,0,0]),slab(poly([[-26,z0],[y1,z0],[y1,hz],[-37,hz],[-37,hz-2],[-26,hz-13]],[[-14.5,17,8],[-14.5,40,8],[-14.5,63,8]]),1.5,[0,1,0],[0,0,1],[x0,0,0]));
+  g.add(slab(poly([[y0,z0],[y1,z0],[y1,z1],[y0,z1]],[[-15.9,18,8],[-15.9,43,8]]),1.5,[0,1,0],[0,0,1],[x1-1.5,0,0]),slab(poly([[-26,z0],[y1,z0],[y1,hz],[-43,hz],[-43,hz-2],[-26,hz-19]],[[-14.5,17,8],[-14.5,40,8],[-14.5,63,8]]),1.5,[0,1,0],[0,0,1],[x0,0,0]));
   for(const x of[56,112])for(const[y,w]of[[y1-1.9,1.4],[y0+1.9,1.4]]){const m=new T.Mesh(new T.BoxGeometry(18,w,1.2),O.car);m.position.set(x,y,z1-.6);g.add(m)}
   // pengait elips mendatar memanjang ke depan, dinding 2 mm; hook masuk dari bawah
   const ov=D0.oval,el=(d,K)=>{const s=new K();s.absellipse(ov.x,ov.y,ov.a+d,ov.b+d,0,2*PI,false,0);return s},rg=el(ov.wall,T.Shape);rg.holes.push(el(0,T.Path));g.add(ext(rg,ov.h,hz,O.car));
@@ -306,7 +311,7 @@ q.add(s);
   nudge(x,y){if(SM.mode!=='air')return say('Drone belum terbang. Tekan Terbang dulu.');abort();if(SM.goal[2]<.3)return;const a=SM.goal[0]+x,b=SM.goal[1]+y,h=Math.hypot(a,b),k=h>1.4?1.4/h:1;to(a*k,b*k);ui()},set(a){abort();SM.setHooks(a)},
   pull(d){if(!d)return true;if(SM.mode!=='dock'){say('Daratkan drone dulu, supaya oval meluncur di atas hook.');return false}if(free(-d)){say('Ambil dulu 6 payload yang sudah di pusat. Pengait hijau dan merah memakai tempat yang sama.');return false}hookTo(D0.up);return true}};
  let last=performance.now();
- const loop=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);fstep(dt);for(const g of Object.values(parts))g.position.z=g.userData.e*P.ex/100*U;const op=S.view=='s'?P.open/100*5:0;for(const l of layers)l.position.z=l.userData.k*op;if(op)parts.cA.position.z=-op*7.5;oc.update();R.render(sc,cam);labels();requestAnimationFrame(loop)};
+ const loop=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);fstep(dt);laser();for(const g of Object.values(parts))g.position.z=g.userData.e*P.ex/100*U;const op=S.view=='s'?P.open/100*5:0;for(const l of layers)l.position.z=l.userData.k*op;if(op)parts.cA.position.z=-op*7.5;oc.update();R.render(sc,cam);labels();requestAnimationFrame(loop)};
  const theme=()=>{const d=getComputedStyle(document.body).color.match(/[\d.]+/g);S.dark=+d[0]>128;build()};
  const mo=new MutationObserver(theme);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);theme();setView('iso');requestAnimationFrame(loop);if(S.run)mission();
  fetch('./models/arena-v3.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{house=new T.Group();for(const n of['base','top'])house.add(mesh3(d[n],M.house,hM));cone.add(mesh3(d.cor,M.house,hM));sc.add(house);for(const o of sleds)o.s.add(mesh3(d.sled,o.g>0?O.sA:O.sB,hM));look()}).catch(e=>console.error('arena',e));

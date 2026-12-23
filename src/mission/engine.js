@@ -103,7 +103,7 @@ export class MissionEngine {
       worldOpts: opts.worldOpts ?? {},
     };
     this.winch = opts.winch ? new WinchSystem(arena, opts.winch, missionCfg) : null;
-    if (this.winch) this.opts.worldOpts = { ...this.opts.worldOpts, floorZM: this.winch.gearZ };
+    if (this.winch) this.opts.worldOpts = { ...this.opts.worldOpts, floorZM: this.winch.gearZ, softFloor: true };
     this.payloadSpecs = new Map(missionCfg.payloads.map((p) => [p.id, p]));
     this.ordersInput = opts.orders ?? null;
     this.reset();
@@ -195,6 +195,10 @@ export class MissionEngine {
     this.hookedCount = 0;
     this.hookedTimer = 0;
     this.dockLogged = false;
+    this.unitDown = false; // drone jatuh/terguling dan belum diangkat
+    this.flyingT = 0;
+    this.emptyOpen = false;
+    this.dropWas = false;
     this.wasOnGround = true;
     this.prevRegion = 'launchpad';
     this.massChanged = false;
@@ -280,11 +284,8 @@ export class MissionEngine {
     if (this.droneStatus[this.activeDrone] === 'active') this.droneStatus[this.activeDrone] = 'standby';
     this.activeDrone = nextIdx;
     this.droneStatus[nextIdx] = 'active';
-    if (this.winch) for (const { b, st } of this.carriedBodies()) this.releaseHooked(b, st, false);
-    this.carried = [];
-    this.pickupTimer = 0;
-    this.dropTimer = 0;
-    this.massChanged = true;
+    this.unitDown = false;
+    this.dropAllHooked();
     this.events.push({ t: this.timeS, type: 'drone_switch', detail: `drone #${nextIdx + 1}` });
     return { ok: true, activeDrone: nextIdx };
   }
@@ -299,7 +300,7 @@ export class MissionEngine {
     this.massChanged = false;
     const col = resolveDroneCollisions(prevDroneState, nextDroneState, this.arena, this.opts.worldOpts);
     const xState = col.state;
-    if (this.winch) this.applyDock(prevDroneState, xState, col);
+    if (this.winch) this.applyContact(xState, dt, actions.cgBodyM ?? [0, 0, 0], col);
 
     if (!this.started && actions.armed) this.started = true;
     if (this.started && !this.finished) {
@@ -450,30 +451,58 @@ export class MissionEngine {
         stepPayload(pl, this.arena, dt, this.opts.worldOpts);
       }
       if (pl.resting && !pl.scored) {
+        if (this.backInField(pl)) continue;
         pl.scored = true;
         this.scoreSettledPayload(pl);
       }
     }
 
+    if (this.dropped.some((pl) => pl.returned)) this.dropped = this.dropped.filter((pl) => !pl.returned);
+
     return { state: xState, collision: col, massChanged: this.massChanged };
   }
 
   // ---- Mesin penarik payload (hanya bila opts.winch) ----
-  /** Kontak unit dengan TOP BASE; dipakai setelah tabrakan arena agar aturan lantai/crash tetap satu jalur. */
-  applyDock(prev, x, col) {
-    const w = this.winch, c = w.constrainUnit(prev, x);
-    if (!w.stations.some((s) => s.inFunnel)) this.dockLogged = false;
-    if (!c.onGround) return;
-    col.onGround = true;
+  /** Kontak badan unit dengan lantai dan TOP BASE (gaya, bukan posisi yang dipaksa); hasilnya masuk ke jalur aturan yang sama. */
+  applyContact(x, dt, cgBody, col) {
+    const w = this.winch, c = w.contactStep(x, cgBody, dt);
+    col.onGround = c.onGround;
     col.impactSpeed = Math.max(col.impactSpeed, c.impact);
-    if (c.impact > (this.opts.worldOpts.floorCrashSpeedMps ?? DEFAULT_WORLD_PARAMS.floorCrashSpeedMps.value)) {
+    const limit = this.opts.worldOpts.floorCrashSpeedMps ?? DEFAULT_WORLD_PARAMS.floorCrashSpeedMps.value;
+    if (!this.unitDown && (c.impact > limit || c.tipped)) {
       col.crashed = true;
-      col.crashReason = col.crashReason ?? 'dock_crash';
+      col.crashReason = col.crashReason ?? (c.tipped ? 'tipped_over' : 'floor_crash');
     }
+    if (col.crashed) this.unitDown = true; // satu jatuh = satu kejadian, sampai drone diangkat
+    // mendarat keras lalu terbang lagi: bukan jatuh lagi
+    const flying = this.unitDown && !c.onGround && 1 - 2 * (x[7] ** 2 + x[8] ** 2) > 0.8 && this.droneStatus[this.activeDrone] === 'active';
+    this.flyingT = flying ? this.flyingT + dt : 0;
+    if (this.flyingT > 0.5) this.unitDown = false;
+    if (!w.stations.some((s) => s.inFunnel)) this.dockLogged = false;
     if (w.docked && !this.dockLogged) {
       this.dockLogged = true;
       this.events.push({ t: this.timeS, type: 'dock', detail: `unit terbang parkir di TOP BASE ${w.docked.id}` });
     }
+  }
+
+  /** Drone yang jatuh di pantry atau Launchpad boleh dikembalikan ke Launchpad; waktu tetap jalan [S-04, booklet 3.3.6.6]. */
+  recoverDrone() {
+    if (!this.unitDown || this.droneStatus[this.activeDrone] !== 'active') return { ok: false, reason: 'drone tidak jatuh di pantry' };
+    this.dropAllHooked();
+    this.unitDown = false;
+    this.events.push({ t: this.timeS, type: 'drone_reset', detail: `drone #${this.activeDrone + 1} kembali ke Launchpad` });
+    return { ok: true, activeDrone: this.activeDrone };
+  }
+
+  dropAllHooked() {
+    if (this.winch) {
+      for (const { b, st } of this.carriedBodies()) this.releaseHooked(b, st, false);
+      this.winch.contactWrench = { force: [0, 0, 0], moment: [0, 0, 0] };
+    }
+    this.carried = [];
+    this.pickupTimer = 0;
+    this.dropTimer = 0;
+    this.massChanged = true;
   }
 
   /**
@@ -545,7 +574,13 @@ export class MissionEngine {
       }
     }
 
-    w.step(dt, x, actions.cgBodyM ?? [0, 0, 0]);
+    // hook kosong pun ikut membuka selama perintah lepas ditahan, seperti servo aslinya
+    this.emptyOpen = Boolean(actions.drop) && (this.emptyOpen || (!this.dropWas && !this.carried.length));
+    this.dropWas = Boolean(actions.drop);
+    if (this.emptyOpen) w.openAll(x);
+    const cg = actions.cgBodyM ?? [0, 0, 0];
+    for (const st of w.stations) st.tendLeft(x, cg, (b) => b.item.state === 'field' && st.lifted[b.g]);
+    w.step(dt, x, cg);
 
     let picked = 0;
     for (const st of w.stations) {
@@ -563,7 +598,6 @@ export class MissionEngine {
       }
       for (const b of st.rig.bodies) {
         const item = b.item;
-        if (item.state === 'field' && st.lifted[b.g] && b.rest > 0.5) b.asleep = true; // tertinggal di pusat, tidak perlu dihitung lagi
         if (item.state === 'field' && b.on && !b.floor && airborne) {
           item.state = 'carried';
           b.offTime = 0;
@@ -604,6 +638,17 @@ export class MissionEngine {
         b.on = false;
       }
     }
+  }
+
+  /** Payload mesin yang lepas di zona pickup-nya sendiri kembali jadi payload lapangan: boleh dikait lagi (asumsi, booklet tidak mengatur). */
+  backInField(pl) {
+    if (!pl.external || getZoneAt(this.arena, pl.p[1], pl.p[0])?.id !== pl.station.zoneId) return false;
+    pl.returned = true;
+    pl.body.item.state = 'field';
+    if (pl.type === 'foam_ball') this.takenFoam--;
+    if (pl.type === 'cube_beanbag') this.takenCube--;
+    this.events.push({ t: this.timeS, type: 'payload_back', detail: `${pl.type} kembali di ${pl.station.zoneId}` });
+    return true;
   }
 
   scoreSettledPayload(pl) {

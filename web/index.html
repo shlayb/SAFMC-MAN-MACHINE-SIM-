@@ -62,8 +62,11 @@
     <dt>Kecepatan</dt><dd id="hud-spd">0,0 m/s</dd>
     <dt>Massa total</dt><dd id="hud-mass">0 kg</dd>
     <dt>Tegangan dan arus</dt><dd id="hud-bat-v">0 V</dd>
+    <dt>Arah hidung ke rail</dt><dd id="hud-nose">tidak di mesin</dd>
+    <dt>Tenaga tiap motor</dt><dd id="hud-thr">0 0 0 0%</dd>
     <dt>Motor drone</dt><dd id="hud-arm">Mati</dd>
     <dt>Mode terbang</dt><dd id="hud-mode">angle</dd>
+    <dt>Sudut kamera FPV</dt><dd id="hud-cam">0°</dd>
     <dt>Sensor jarak 3901-L0X</dt><dd id="hud-lidar">0,00 m</dd>
   </dl>
   <dl>
@@ -79,6 +82,7 @@
       <figure><div class="gimbal"><i id="dot-left"></i></div><figcaption>Throttle, yaw</figcaption></figure>
       <figure><div class="gimbal"><i id="dot-right"></i></div><figcaption>Pitch, roll</figcaption></figure>
     </div>
+    <div id="rc"><span id="rc-status">Remote belum terhubung</span><button id="btn-rc">Kalibrasi remote</button></div>
     <div class="seg wide" id="seg-alt" role="group" aria-label="Mode ketinggian" title="Mode ketinggian INAV (V)">
       <button data-alt="off">Manual</button><button data-alt="althold">AltHold</button><button data-alt="surface">Surface</button>
     </div>
@@ -102,6 +106,8 @@
         <tr><td><kbd>G</kbd></td><td>Buka hook. Bola dan kubus lepas satu per tekan</td></tr>
         <tr><td><kbd>P</kbd></td><td>Pilot virtual atau manual</td></tr>
         <tr><td><kbd>V</kbd> <kbd>C</kbd></td><td>Mode ketinggian, kamera</td></tr>
+        <tr><td><kbd>E</kbd></td><td>Sudut kamera FPV, tiga posisi</td></tr>
+        <tr><td><kbd>X</kbd></td><td>Laser di bawah corong</td></tr>
         <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd></td><td>Kecepatan simulasi</td></tr>
         <tr><td><kbd>K</kbd> <kbd>L</kbd></td><td>Kill, putus sinyal</td></tr>
         <tr><td><kbd>R</kbd> <kbd>Esc</kbd></td><td>Ulang, jeda</td></tr>
@@ -129,6 +135,23 @@
     <button id="btn-apply" class="main">Terapkan dan ulang</button>
   </div>
 </aside>
+
+<!-- Kalibrasi remote -->
+<div id="rc-overlay" class="overlay hidden">
+  <div class="modal" id="rc-modal" role="dialog" aria-modal="true" aria-labelledby="rc-title">
+    <div class="head"><div><h2 id="rc-title">Kalibrasi remote</h2><p id="rc-name" class="soft"></p></div><button id="btn-rc-close">Tutup</button></div>
+    <div class="track"><u id="rc-bar"></u></div>
+    <div aria-live="polite"><p id="rc-ask"></p><p id="rc-help" class="soft"></p><p id="rc-warn" class="bad"></p></div>
+    <div id="rc-sticks"></div>
+    <div id="rc-live"></div>
+    <div class="row">
+      <button id="btn-rc-next" class="main">Lanjut</button>
+      <button id="btn-rc-save" class="main">Simpan</button>
+      <button id="btn-rc-restart">Mulai lagi</button>
+      <button id="btn-rc-clear">Hapus kalibrasi</button>
+    </div>
+  </div>
+</div>
 
 <!-- Bandingkan strategi -->
 <div id="opt-overlay" class="overlay hidden">

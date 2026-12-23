@@ -62,6 +62,7 @@ export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
     rcYawExpo: controlCfg.rc.rc_yaw_expo.value,
     maxAngleDeg: controlCfg.angle_horizon.max_angle_deg.value,
     mcPLevel: controlCfg.angle_horizon.mc_p_level.value,
+    laserOn: true, // laser merah di bawah corong
     fovDeg: 95,
     camTiltDeg: 15,
   };
@@ -198,8 +199,9 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${rangeCtrl('lidarMaxRangeM', 'Jangkauan LiDAR VL53L0X', ['est', '3901-L0X'], draft.lidarMaxRangeM, 1.0, 4.0, 0.1, ' m')}
 
       <div class="sec-title">Kamera FPV</div>
+      ${checkCtrl('laserOn', 'Laser merah di bawah corong', null, draft.laserOn)}
       ${rangeCtrl('fovDeg', 'FOV Kamera FPV', ['est', 'TBD'], draft.fovDeg, 60, 140, 1, '°')}
-      ${rangeCtrl('camTiltDeg', 'Camera Tilt (atas +)', ['est', 'TBD'], draft.camTiltDeg, 0, 45, 1, '°')}
+      ${rangeCtrl('camTiltDeg', 'Sudut kamera saat mulai (atas +)', ['est', 'TBD'], draft.camTiltDeg, -90, 45, 1, '°')}
     </div>
   `;
 

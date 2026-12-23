@@ -13,13 +13,15 @@ import { runMissionEpisodeAsync, aggregateAndRank, formatSweepCsv, BATTERY_PRESE
 import { flyingUnitItem } from '../src/world/winch.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { WinchVisuals } from './winch3d.js';
+import { Remote } from './remote.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 
-const [arena, baseControl, missionCfg, winchCfg] = await Promise.all([
+const [arena, baseControl, missionCfg, winchCfg, droneCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
   fetch('../data/control.json').then((r) => r.json()),
   fetch('../data/mission.json').then((r) => r.json()),
   fetch('../data/winch.json').then((r) => r.json()),
+  fetch('../data/drone.json').then((r) => r.json()),
 ]);
 
 const DT = baseControl.looptime_us.value * 1e-6; // 2000 Hz
@@ -293,10 +295,11 @@ function mountSettingsPanel() {
   buildSettingsUI($('settings-body'), draft, (key, d) => {
     // Beberapa setting bisa berlaku live tanpa reset!
     if (key === 'fovDeg') { settings.fovDeg = d.fovDeg; }
-    if (key === 'camTiltDeg') { settings.camTiltDeg = d.camTiltDeg; }
+    if (key === 'camTiltDeg') { settings.camTiltDeg = d.camTiltDeg; camServo.pos = null; }
     if (key === 'showPath') { settings.showPath = d.showPath; }
     if (key === 'manualMode') { settings.manualMode = d.manualMode; }
     if (key === 'altMode') { settings.altMode = d.altMode; if (pilot) pilot.altMode = d.altMode; syncButtons(); }
+    if (key === 'laserOn') { settings.laserOn = d.laserOn; }
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
   }, winchCfg.carrier.mass_kg.value);
@@ -320,10 +323,13 @@ $('btn-swap').addEventListener('click', () => {
   const r = mission.swapBattery(x, fc.armed);
   if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
 });
-$('btn-drone').addEventListener('click', () => {
-  const r = mission.switchToNextDrone();
+/** Jatuh di pantry/Launchpad: drone yang sama dikembalikan ke Launchpad. Selain itu pindah ke drone cadangan. */
+function nextDrone() {
+  const r = mission.unitDown && mission.recoverDrone().ok ? { ok: true } : mission.switchToNextDrone();
   if (r.ok) resetDroneAtLaunchpad();
-});
+  syncButtons();
+}
+$('btn-drone').addEventListener('click', nextDrone);
 $('btn-csv').addEventListener('click', () => downloadFlightCsv(csvRows));
 
 // Result modal
@@ -491,6 +497,7 @@ const MODES = ['acro', 'angle', 'horizon'];
 
 addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (remote.isOpen) { if (e.code === 'Escape') remote.close(); return; }
   if (keys.has(e.code)) return;
   keys.add(e.code);
   if (e.code.startsWith('Arrow') && !autopilot) e.preventDefault(); // jangan menggulir panel saat menerbangkan drone
@@ -508,6 +515,12 @@ addEventListener('keydown', (e) => {
     settings.manualMode = MODES[idx];
     draft.manualMode = settings.manualMode;
   }
+  if (e.code === 'KeyE') camServo.pos = camServo.pos === null ? 0 : (camServo.pos + 1) % 3;
+  if (e.code === 'KeyX') {
+    settings.laserOn = draft.laserOn = !settings.laserOn;
+    const box = $('s-laserOn');
+    if (box) box.checked = settings.laserOn;
+  }
   if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 6; syncButtons(); }
   if (e.code === 'KeyP') setAutopilot(!autopilot);
   if (e.code === 'KeyV') {
@@ -524,19 +537,43 @@ addEventListener('keydown', (e) => {
     const r = mission.swapBattery(x, fc.armed);
     if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
   }
-  if (e.code === 'KeyN') {
-    const r = mission.switchToNextDrone();
-    if (r.ok) resetDroneAtLaunchpad();
-  }
+  if (e.code === 'KeyN') nextDrone();
   if (e.code === 'KeyR') { applySettingsAndReset(settings); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 
+const remote = new Remote({ onOpen: () => setPlaying(false), cameraAngles: droneCfg.camera_fpv.servo.angles_deg.value });
+
+// Servo kamera FPV: pos = posisi saklar (0..2) atau null (sudut dari Pengaturan); deg = sudut sekarang
+const camServo = { pos: null, deg: null, speed: droneCfg.camera_fpv.servo.speed_dps.value };
+function stepCamServo(position, dt) {
+  if (position !== null && position !== undefined) camServo.pos = position; // saklar remote selalu menentukan
+  const goal = camServo.pos === null ? settings.camTiltDeg : remote.cameraAngles[camServo.pos];
+  camServo.deg ??= goal;
+  camServo.deg += Math.max(-camServo.speed * dt, Math.min(camServo.speed * dt, goal - camServo.deg));
+}
+let remoteUsed = false, lastSwitch = {};
+/** Saklar remote bekerja saat berpindah posisi, jadi tombol di layar dan keyboard tetap bisa dipakai. */
+function applyRemoteSwitches(sw) {
+  if (!sw) return;
+  const moved = (k) => sw[k] !== null && lastSwitch[k] !== undefined && lastSwitch[k] !== sw[k];
+  if (moved('arm')) { armSw = sw.arm; syncButtons(); }
+  if (moved('kill')) { killSw = sw.kill; if (killSw) autopilot = false; syncButtons(); }
+  lastSwitch = sw;
+}
+
 function readManualSticks(dt) {
-  const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.axes.length >= 4);
-  if (gp) {
-    const us = (a) => 1500 - 500 * a;
-    return { roll: 1500 + 500 * gp.axes[0], pitch: us(gp.axes[1]), throttle: us(gp.axes[2]), yaw: 1500 + 500 * gp.axes[3], src: 'TX16S atau gamepad' };
+  const rc = remote.read();
+  if (rc) {
+    remoteUsed = true;
+    applyRemoteSwitches(rc.switches);
+    return rc;
+  }
+  // kabel lepas saat terbang manual = sinyal putus, bukan pindah diam-diam ke keyboard
+  if (remoteUsed) {
+    remoteUsed = false;
+    lastSwitch = {};
+    if (playing && !autopilot && out?.armed) { linkLoss = true; syncButtons(); }
   }
   const k = (c) => (keys.has(c) ? 1 : 0);
   if (k('KeyW')) kbThrottle += 400 * dt;
@@ -593,6 +630,9 @@ function eventText({ type, detail }) {
     case 'pickup': return `Terkait: ${named.replace(' terkait di hook', '')}`;
     case 'score': return named.replace(/ \(unlock.*\)/, '');
     case 'order_bonus': return named.replace('pesanan ', 'bonus, ');
+    case 'crash_pantry': return /tipped/.test(detail) ? 'Drone terguling' : 'Drone jatuh';
+    case 'payload_back': return `${named.split(' ')[0] === 'beanbag' ? named.split(' ').slice(0, 2).join(' ') : named.split(' ')[0]} lepas, bisa dikait lagi`.replace(/^./, (c) => c.toUpperCase());
+    case 'drone_reset': return 'Drone kembali ke Launchpad';
     case 'violation': return `Pelanggaran, ${named}`;
     default: return named.charAt(0).toUpperCase() + named.slice(1);
   }
@@ -630,7 +670,7 @@ function placeCamera(p) {
   if (camIdx === 0) { // FPV
     cam.position.set(...p);
     cam.quaternion.copy(droneMesh.quaternion);
-    cam.rotateX((settings.camTiltDeg * Math.PI) / 180);
+    cam.rotateX((camServo.deg * Math.PI) / 180);
     if (mission.winch) { cam.translateY(0.04); cam.translateZ(-0.1); } // kamera di hidung unit terbang
     else cam.translateY(0.03);
     return;
@@ -649,7 +689,7 @@ function placeCamera(p) {
   cam.lookAt(...t);
 }
 
-let lastCargo = null, lastStatus = '', lastEvents = null, lastEvCount = -1;
+let lastDroneBtn = 'Drone cadangan', lastCargo = null, lastRc = '', lastStatus = '', lastEvents = null, lastEvCount = -1;
 /** Status pilot virtual tanpa nama teknis. */
 function pilotText(s) {
   const t = s.replace(/green_beanbag|red_beanbag|foam_ball|cube_beanbag/g, (k) => PAYLOAD_NAME[k]).replace(/serving_(\d)/g, 'counter $1')
@@ -657,11 +697,21 @@ function pilotText(s) {
   return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
 }
 
+/** Arah hidung terhadap rail mesin di bawah drone, atau null bila tidak di atas mesin. waiting = ada payload yang menunggu dikait. */
+function noseGuide() {
+  const q = x.slice(IDX.q, IDX.q + 4), yaw = Math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2));
+  const st = mission.winch?.stations.find((s) => Math.hypot(x[1] - s.frame.center[0], x[0] - s.frame.center[1]) < 0.6);
+  if (!st || -x[2] > 1.2) return null;
+  const g = st.motor || st.readyGroup() || st.leftGroup(), err = st.noseError(yaw);
+  return { err, safe: st.noseSafe(err, g || (err < 0 ? 1 : -1)), waiting: g !== 0 && !mission.carried.length };
+}
+
 function frame(now) {
   const dtWall = Math.min(0.05, (now - last) / 1000);
   last = now;
   const manual = readManualSticks(dtWall);
   if (!sticks) sticks = manual;
+  stepCamServo(manual.camera, dtWall);
 
   if (playing) {
     acc += dtWall * simSpeed;
@@ -686,7 +736,8 @@ function frame(now) {
       } else {
         rcIn = { ...manual, arm: armSw, kill: killSw, linkOk: !linkLoss, mode: settings.manualMode, altMode: settings.altMode };
         const color = keys.has('KeyH') ? 'green_beanbag' : keys.has('KeyJ') ? 'red_beanbag' : null;
-        act = { pickup: keys.has('KeyF') || color !== null, preferredPickupType: color, drop: keys.has('KeyG') };
+        const sw = manual.switches;
+        act = { pickup: keys.has('KeyF') || color !== null || sw?.pull === true, preferredPickupType: color, drop: keys.has('KeyG') || sw?.drop === true };
         sticks = manual;
         pilotOut = null;
       }
@@ -742,7 +793,7 @@ function frame(now) {
   const p = nedToThree(x.slice(IDX.p, IDX.p + 3));
   droneMesh.position.set(...p);
   droneMesh.quaternion.set(...quatThree(x.slice(IDX.q, IDX.q + 4)));
-  if (mission.winch) winchVisuals.sync(mission.winch, playing && out?.armed, dtWall * simSpeed);
+  if (mission.winch) winchVisuals.sync(mission.winch, playing && out?.armed, dtWall * simSpeed, settings.laserOn);
   visuals.sync(mission, autopilot && settings.showPath ? pilotOut?.path : null);
 
   placeCamera(p);
@@ -801,15 +852,29 @@ function frame(now) {
   $('hud-alt').textContent = `${num(-x[IDX.p + 2], 2)} m`;
   const ah = out?.althold;
   $('hud-lidar').textContent = !ah || ah.lidarTrusted ? `${num(-x[IDX.p + 2], 2)} m` : 'di luar jangkauan';
+  $('hud-cam').textContent = `${Math.round(camServo.deg)}°`;
   $('hud-spd').textContent = `${num(Math.hypot(x[3], x[4], x[5]), 1)} m/s`;
   $('hud-mass').textContent = `${num(cfg.mass.m + mission.hangingMassKg, 2)} kg`;
   const altTag = { off: '', althold: ', AltHold', surface: ', Surface' }[settings.altMode];
   $('hud-mode').textContent = `${autopilot ? 'Angle' : settings.manualMode.charAt(0).toUpperCase() + settings.manualMode.slice(1)}${altTag}`;
+  const nose = noseGuide();
+  $('hud-nose').textContent = !nose ? 'tidak di mesin' : Math.abs(nose.err) < 0.5 ? 'lurus' : `${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kanan' : 'kiri'}`;
+  $('hud-nose').style.color = nose && !nose.safe ? 'var(--bad)' : '';
+  $('hud-thr').textContent = `${(out?.throttle ?? [0, 0, 0, 0]).map((v) => Math.round(v * 100)).join(' ')}%`;
   $('hud-arm').textContent = out?.armed ? 'Menyala' : 'Mati';
   const status = !hasStartedOnce ? 'Tekan Mulai misi. Seret untuk memutar tampilan.'
     : !playing ? 'Dijeda.'
+      : mission.unitDown ? `${mission.events.some((e) => e.type.startsWith('crash') && /tipped/.test(e.detail)) ? 'Drone terguling' : 'Drone jatuh'}. Tekan ${$('btn-drone').textContent} (N).`
+      : linkLoss ? 'Sinyal putus, motor mati. Matikan tombol Putus sinyal, lalu arm ulang.'
       : autopilot ? pilotText(pilot.statusText)
+        : mission.winch?.perched ? 'Corong tersangkut di ujung TOP BASE. Motor sedang menahan guling. Naik dulu, lalu geser ke tengah.'
+        : nose && !nose.safe && nose.waiting ? `Hook tidak akan kena. Putar hidung ${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kiri' : 'kanan'} sebelum naik.`
         : `Manual dengan ${sticks.src}.${mission.winch?.docked ? ` Parkir di mesin ${STATION_NAME[mission.winch.docked.id]}.` : ''}`;
+  const canRecover = mission.unitDown && mission.droneStatus[mission.activeDrone] === 'active';
+  const droneBtn = canRecover ? 'Kembali ke Launchpad' : 'Drone cadangan';
+  if (droneBtn !== lastDroneBtn) $('btn-drone').textContent = lastDroneBtn = droneBtn;
+  const rcText = !remote.pad ? 'Remote belum terhubung' : manual.calibrated ? `${manual.src} siap` : manual.src;
+  if (rcText !== lastRc) $('rc-status').textContent = lastRc = rcText;
   if (status !== lastStatus) $('hud-pilot-status').textContent = lastStatus = status;
 
   updateStickDots(sticks);
@@ -835,6 +900,8 @@ window.__sim = {
   get mission() { return mission; },
   get pilot() { return pilot; },
   get settings() { return settings; },
+  get laser() { return winchVisuals.laserHit; },
+  get camera() { return { ...camServo }; },
   set playing(v) { setPlaying(v); },
   set autopilot(v) { setAutopilot(v); },
 };
