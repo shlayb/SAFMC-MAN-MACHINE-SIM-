@@ -155,7 +155,7 @@ if(T&&T.OrbitControls){try{
  const clip=new T.Plane(new T.Vector3(0,1,0),0);
  const mat=(c,m=0,r=.6)=>new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),metalness:m,roughness:r,side:T.DoubleSide});
  const M={frame:mat('#c4c9cf'),A:mat('#2a72bf'),B:mat('#f2561a'),A2:mat('#5f9fe0'),B2:mat('#ff8a55'),steel:mat('#a9aeb4',.35,.35),dark:mat('#5b6067',.3,.4),brg:mat('#e3e6e9',.35,.3),cl:mat('#58b98a',.1,.4),slv:mat('#d8c9a0',.2,.4),mark:mat('#17181a'),term:mat('#c98a1c',.3,.4),pawl:mat('#e2b23a',.1,.5),str:mat('#f3ecd8',0,.9),house:mat('#8f98a3')};
- const O={rail:mat('#6f757d',.3,.4),box:mat('#6f9a44'),add:mat('#e2b23a',.1,.5),bagA:mat('#3f9a4e'),bagB:mat('#c4373a'),car:mat('#f1ede1'),prop:mat('#f1f1ef',0,.5),copper:mat('#b8622e',.2,.5),can:mat('#26282b',.3,.45),servo:mat('#30343a',.1,.5),hook:mat('#9a6fd0'),frame:mat('#454a51',.2,.5),guard:mat('#2f8a57'),batt:mat('#dcdad0'),mount:mat('#8b9097'),leg:mat('#c9ccd1'),metal:mat('#b4b9bf',.35,.35),screw:mat('#24272b',.3,.4),pcb:mat('#1f3f6e'),elec:mat('#3a3d42',.2,.5),rubber:mat('#e0559b'),xt60:mat('#e3b62f'),bal:mat('#1b1c1f'),wire:mat('#c22f2f'),wire2:mat('#1b1c1f'),sA:mat('#2a72bf'),sB:mat('#f2561a'),strO:mat('#b9ad8c',0,.9)};
+ const O={rail:mat('#6f757d',.3,.4),box:mat('#6f9a44'),add:mat('#e2b23a',.1,.5),bagA:mat('#3f9a4e'),bagB:mat('#c4373a'),car:mat('#f1ede1'),prop:mat('#f1f1ef',0,.5),copper:mat('#b8622e',.2,.5),can:mat('#26282b',.3,.45),servo:mat('#30343a',.1,.5),hook:mat('#9a6fd0'),frame:mat('#454a51',.2,.5),guard:mat('#2f8a57'),batt:mat('#dcdad0'),mount:mat('#8b9097'),xmount:mat('#c9ccd1'),metal:mat('#b4b9bf',.35,.35),screw:mat('#24272b',.3,.4),pcb:mat('#1f3f6e'),elec:mat('#3a3d42',.2,.5),rubber:mat('#e0559b'),xt60:mat('#e3b62f'),bal:mat('#1b1c1f'),wire:mat('#c22f2f'),wire2:mat('#1b1c1f'),sA:mat('#2a72bf'),sB:mat('#f2561a'),strO:mat('#b9ad8c',0,.9)};
  const eM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.35}),hM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.3});
  let root=null,parts={},rot={},anch=[],wound=[],pawls=[],layers=[],data=null,house=null;
  const circ=(x,y,r)=>{const p=new T.Path();p.absarc(x,y,r,0,2*PI,true);return p};
@@ -313,8 +313,8 @@ q.add(s);
  fetch('./models/rakit-v3.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
   const sv=mesh3(d.servo,O.servo,hM),hk=mesh3(d.hook,O.hook,hM);
   for(let i=0;i<6;i++){const a=rad(30+60*i),q=new T.Group(),c=Math.cos(a),n=Math.sin(a);q.matrixAutoUpdate=false;q.matrix.set(0,-n,c,69.3*c,0,c,n,69.3*n,-1,0,0,42.9,0,0,0,1);const h=hk.clone(),lip=new T.Mesh(new T.BoxGeometry(6.8,7.6,2.4),O.add);lip.position.set(-12.6,0,11.6);lip.castShadow=true;h.add(lip);q.add(sv.clone(),h);hooks.push(h);hw.add(q)}
-  // drone: tiap kelompok part punya warna sendiri; guard dicerminkan ke 4 sudut, kaki diputar tiap 90 derajat
-  for(const[n,f]of Object.entries(d.drone)){const o=mesh3(f,O[n]||O.mount,hM);if(n=='guard')for(const x of[1,-1])for(const y of[1,-1]){const c=o.clone();c.scale.set(x,y,1);drone.add(c)}else if(n=='leg')for(let i=0;i<4;i++){const c=o.clone();c.rotation.z=i*PI/2;drone.add(c)}else drone.add(o)}
+  // drone: tiap kelompok part punya warna sendiri; guard dicerminkan ke 4 sudut
+  for(const[n,f]of Object.entries(d.drone)){const o=mesh3(f,O[n]||O.mount,hM);if(n=='guard')for(const x of[1,-1])for(const y of[1,-1]){const c=o.clone();c.scale.set(x,y,1);drone.add(c)}else drone.add(o)}
   swing();look()}).catch(e=>console.error('rakit',e));
  window.__dbg={get SM(){return SM},fstep,items,fly,fc,get carVol(){return carVol},hw,drone,hooks,step,S,P,calc,path,get rot(){return rot},get house(){return house},get root(){return root},get parts(){return parts},sleds};
 }catch(e){console.error(e);build=()=>{};T.failed=1}}

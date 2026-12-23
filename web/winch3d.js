@@ -17,7 +17,7 @@ const C = {
 };
 const PART = {
   frame: mat(0x454a51), metal: C.metal, screw: mat(0x24272b), mount: mat(0x8b9097), elec: C.dark, pcb: mat(0x1f3f6e), rubber: mat(0xe0559b),
-  xt60: mat(0xe3b62f), wire: mat(0xc22f2f), wire2: mat(0x1b1c1f), batt: mat(0xdcdad0), leg: mat(0xc9ccd1), guard: mat(0x2f8a57), bal: mat(0x1b1c1f),
+  xt60: mat(0xe3b62f), wire: mat(0xc22f2f), wire2: mat(0x1b1c1f), batt: mat(0xdcdad0), xmount: mat(0xc9ccd1), guard: mat(0x2f8a57), bal: mat(0x1b1c1f),
 };
 
 /** Muka CAD (poligon dengan lubang, atau segitiga t) -> geometri tanpa indeks. k = garis saja, dilewati. */
@@ -357,7 +357,6 @@ export class WinchVisuals {
       const g = facesToGeometry(faces), m = PART[name] ?? PART.mount;
       const put = (fn) => { const o = new THREE.Mesh(g, m); fn?.(o); body.add(o); };
       if (name === 'guard') { for (const x of [1, -1]) for (const y of [1, -1]) put((o) => o.scale.set(x, y, 1)); }
-      else if (name === 'leg') { for (let i = 0; i < 4; i++) put((o) => { o.rotation.z = (i * Math.PI) / 2; }); }
       else put();
     }
     this.unit.add(body);
