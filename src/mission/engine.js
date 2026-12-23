@@ -12,7 +12,11 @@ import {
   DEFAULT_WORLD_PARAMS,
 } from '../world/arena.js';
 import { spawnDroppedPayload, stepPayload, REST_CRITERIA_ESTIMATE } from '../world/payload.js';
-import { WinchSystem, TYPE_OF, GROUP_OF } from '../world/winch.js';
+import { WinchSystem } from '../world/winch.js';
+
+/** Payload yang dilepas sekaligus; sisanya satu hook per perintah. */
+const GROUP_BULK = new Set(['green_beanbag', 'red_beanbag']);
+const dist2 = ({ b, st }, [cx, cy]) => { const [x, y] = st.bodyArenaXY(b); return (x - cx) ** 2 + (y - cy) ** 2; };
 
 /** Generator acak deterministik Mulberry32 untuk pengacakan pesanan (M-07). */
 export function makeRng(seed = 1) {
@@ -82,8 +86,8 @@ export class MissionEngine {
    * arena: isi data/arena.json
    * missionCfg: isi data/mission.json
    * opts: { capacity, tPickupS, tDropS, onePerAction, orders, cleanInsideMargin, mountBodyM, allowExcessPickup, worldOpts, winch }
-   * opts.winch: isi data/winch.json. Bila ada, beanbag diambil 6 sekaligus oleh mesin penarik + hook
-   * (tanpa t_pickup / t_drop). Bola foam dan kubus tetap memakai timer.
+   * opts.winch: isi data/winch.json. Bila ada, payload yang punya mesin diambil 6 sekaligus lewat hook
+   * (tanpa t_pickup / t_drop). Tanpa bagian stations, bola foam dan kubus tetap memakai timer.
    */
   constructor(arena, missionCfg, opts = {}) {
     this.arena = arena;
@@ -187,7 +191,7 @@ export class MissionEngine {
     this.pickupZoneId = null;
     this.dropTimer = 0;
     this.dropLatch = false;
-    this.servoOpen = false;
+    this.hookLatch = false;
     this.hookedCount = 0;
     this.hookedTimer = 0;
     this.dockLogged = false;
@@ -196,8 +200,10 @@ export class MissionEngine {
     this.massChanged = false;
     if (this.winch) {
       this.winch.reset();
-      const items = this.winch.matchField(this.fieldPayloads);
-      this.winch.rig.bodies.forEach((b, i) => { b.item = items[i]; b.item.external = true; b.offTime = 0; b.dragging = false; });
+      for (const st of this.winch.stations) {
+        const items = st.matchField(this.fieldPayloads);
+        st.rig.bodies.forEach((b, i) => { b.item = items[i]; b.item.external = true; b.offTime = 0; b.dragging = false; });
+      }
     }
   }
 
@@ -206,7 +212,7 @@ export class MissionEngine {
   /** Gaya/momen luar untuk physics/drone.js pada langkah berikutnya. */
   get externalLoad() { return this.winch ? this.winch.wrench : null; }
   /** Massa yang tergantung di hook (kg). */
-  get hangingMassKg() { return this.winch ? this.winch.rig.bodies.reduce((s, b) => s + (b.on ? b.m : 0), 0) : 0; }
+  get hangingMassKg() { return this.winch ? [...this.winch.bodies()].reduce((s, b) => s + (b.on ? b.m : 0), 0) : 0; }
 
   get unlockedFoam() { return this.deliveredGreen; }
   get unlockedCube() { return this.deliveredRed; }
@@ -274,7 +280,7 @@ export class MissionEngine {
     if (this.droneStatus[this.activeDrone] === 'active') this.droneStatus[this.activeDrone] = 'standby';
     this.activeDrone = nextIdx;
     this.droneStatus[nextIdx] = 'active';
-    if (this.winch) for (const b of this.winch.rig.bodies) if (b.item.state === 'carried') this.releaseHooked(b, false);
+    if (this.winch) for (const { b, st } of this.carriedBodies()) this.releaseHooked(b, st, false);
     this.carried = [];
     this.pickupTimer = 0;
     this.dropTimer = 0;
@@ -285,7 +291,8 @@ export class MissionEngine {
 
   /**
    * Majukan misi selama dt detik setelah satu langkah fisika drone.
-   * actions: { pickup?: bool, drop?: bool, preferredPickupType?: string, preferredDropType?: string, armed?: bool, cgBodyM?: [3] }
+   * actions: { pickup?: bool, drop?: bool, preferredPickupType?: string, preferredDropType?: string,
+   *   maxCount?: int (batas payload yang dikait mesin), dropItemId?: string (lepas payload tertentu dari hook), armed?: bool, cgBodyM?: [3] }
    * Mengembalikan { state (setelah tabrakan), collision, massChanged }.
    */
   step(prevDroneState, nextDroneState, dt, actions = {}) {
@@ -368,8 +375,8 @@ export class MissionEngine {
     }
 
     // 6. Pickup timer [M-01, M-02, M-04]
-    const useWinch = this.winch !== null && zone?.id === 'pickup_pantry';
-    if (useWinch && actions.pickup && !this.finished) this.pullBeanbags(actions.preferredPickupType);
+    const useWinch = zone !== null && this.winch?.stationInZone(zone.id) != null;
+    if (useWinch && actions.pickup && !this.finished) this.pullPayloads(actions.preferredPickupType, actions.maxCount);
     const canPickupHere =
       !this.finished &&
       actions.pickup &&
@@ -451,11 +458,11 @@ export class MissionEngine {
     return { state: xState, collision: col, massChanged: this.massChanged };
   }
 
-  // ---- Mesin penarik beanbag (hanya bila opts.winch) ----
+  // ---- Mesin penarik payload (hanya bila opts.winch) ----
   /** Kontak unit dengan TOP BASE; dipakai setelah tabrakan arena agar aturan lantai/crash tetap satu jalur. */
   applyDock(prev, x, col) {
-    const c = this.winch.constrainUnit(prev, x);
-    if (!this.winch.inFunnel) this.dockLogged = false;
+    const w = this.winch, c = w.constrainUnit(prev, x);
+    if (!w.stations.some((s) => s.inFunnel)) this.dockLogged = false;
     if (!c.onGround) return;
     col.onGround = true;
     col.impactSpeed = Math.max(col.impactSpeed, c.impact);
@@ -463,93 +470,135 @@ export class MissionEngine {
       col.crashed = true;
       col.crashReason = col.crashReason ?? 'dock_crash';
     }
-    if (this.winch.docked && !this.dockLogged) {
+    if (w.docked && !this.dockLogged) {
       this.dockLogged = true;
-      this.events.push({ t: this.timeS, type: 'dock', detail: 'unit terbang parkir di TOP BASE' });
+      this.events.push({ t: this.timeS, type: 'dock', detail: `unit terbang parkir di TOP BASE ${w.docked.id}` });
     }
   }
 
-  /** Minta 6 beanbag satu warna. Tanpa preferensi: lanjutkan warna yang sedang ditarik, lalu hijau, lalu merah. */
-  pullBeanbags(preferredType = null) {
-    const w = this.winch;
-    const type = GROUP_OF[preferredType] ? preferredType
-      : ['green_beanbag', 'red_beanbag'].find((t) => w.available(t) && w.progress(t) > 0)
-        ?? ['green_beanbag', 'red_beanbag'].find((t) => w.available(t));
-    if (!type) return { ok: false, reason: 'beanbag habis' };
-    const fresh = w.motor === 0;
-    const r = w.pull(type);
-    if (r.ok && fresh && w.motor) this.events.push({ t: this.timeS, type: 'winch', detail: `motor ${w.motor > 0 ? 'CW' : 'CCW'} menarik 6 ${type}` });
+  /**
+   * Minta mesin tempat unit parkir menarik payload. Tanpa preferensi: lanjutkan yang sedang ditarik, lalu yang pertama tersedia.
+   * maxCount membatasi jumlah yang dikait. Bola dan kubus juga dibatasi jumlah yang sudah terbuka [M-04]:
+   * hook sisanya dibuka saat unit naik, jadi payload lebih tidak pernah keluar zona.
+   */
+  pullPayloads(preferredType = null, maxCount = 6) {
+    const st = this.winch.docked;
+    if (!st) return { ok: false, reason: 'parkir dulu di TOP BASE' };
+    const types = st.groups.map((g) => st.typeOf[g]);
+    const type = types.includes(preferredType) ? preferredType
+      : types.find((t) => st.available(t) && st.progress(t) > 0) ?? types.find((t) => st.available(t));
+    if (!type) return { ok: false, reason: 'payload mesin ini habis' };
+    const unlocked = this.opts.allowExcessPickup ? 6 : this.availableUnlockedToTake(type);
+    if (unlocked <= 0) return { ok: false, reason: `${type} masih terkunci` };
+    const fresh = st.motor === 0;
+    const r = st.pull(type, Math.min(unlocked, maxCount));
+    if (r.ok && fresh && st.motor) this.events.push({ t: this.timeS, type: 'winch', detail: `motor ${st.motor > 0 ? 'CW' : 'CCW'} menarik 6 ${type}` });
     return r;
   }
 
-  releaseHooked(b, airborne) {
+  releaseHooked(b, st, airborne) {
     const item = b.item;
     item.state = 'dropped';
     this.carried = this.carried.filter((c) => c.id !== item.id);
     this.dropped.push({
-      id: item.id, type: item.type, mass_kg: item.mass_kg, external: true, body: b,
-      p: this.winch.frame.posToNed(b.p), v: this.winch.frame.vecToNed(b.v),
-      radius_m: this.winch.rig.footprintRadius(b), releasedAirborne: airborne, resting: false, scored: false,
+      id: item.id, type: item.type, mass_kg: item.mass_kg, external: true, body: b, station: st,
+      p: st.frame.posToNed(b.p), v: st.frame.vecToNed(b.v),
+      radius_m: st.rig.footprintRadius(b), releasedAirborne: airborne, resting: false, scored: false,
     });
   }
 
+  /**
+   * Payload mana yang dilepas oleh satu perintah. Beanbag: semua sekaligus (zona 1,4 m).
+   * Bola/kubus: satu per perintah, karena tiap serving counter meminta kombinasi sendiri.
+   */
+  pickHooksToOpen(actions, zone) {
+    const loaded = this.carriedBodies().filter((q) => !this.winch.releasing(q.b));
+    if (!loaded.length) return [];
+    if (actions.dropItemId) return loaded.filter((q) => q.b.item.id === actions.dropItemId);
+    const pref = loaded.filter((q) => q.b.type === actions.preferredDropType);
+    const pool = pref.length ? pref : loaded;
+    const bulk = pool.filter((q) => GROUP_BULK.has(q.b.type));
+    if (bulk.length && !this.opts.onePerAction) return bulk;
+    // satu saja: yang paling dekat ke pusat zona di bawah drone
+    const c = zone?.center;
+    if (c) pool.sort((m, n) => dist2(m, c) - dist2(n, c));
+    return pool.slice(0, 1);
+  }
+
+  /** Semua payload yang sedang tergantung: [{ b, st }]. */
+  carriedBodies() {
+    const out = [];
+    for (const st of this.winch.stations) for (const b of st.rig.bodies) if (b.item.state === 'carried') out.push({ b, st });
+    return out;
+  }
+
   stepWinch(dt, x, { airborne, region, zone, actions }) {
-    const w = this.winch, rig = w.rig;
-    const hooked = this.carried.some((p) => p.external);
-    if (hooked && actions.drop && airborne && !this.finished && (!this.opts.onePerAction || !this.dropLatch)) {
-      // servo dibuka selama perintah lepas; one_per_action membuka satu hook per aksi
-      if (w.openTimer <= 0 || !this.opts.onePerAction) {
-        const n = w.open(this.opts.onePerAction);
-        if (n && !this.servoOpen) this.events.push({ t: this.timeS, type: 'servo', detail: `hook dibuka, ${n} payload dilepas` });
-        this.servoOpen = true;
-        if (this.opts.onePerAction) this.dropLatch = true;
+    const w = this.winch;
+    if (!actions.drop) this.hookLatch = false;
+    const canDrop = actions.drop && airborne && !this.finished && (!this.hookLatch || actions.dropItemId);
+    if (canDrop && this.carried.some((p) => p.external)) {
+      const open = this.pickHooksToOpen(actions, zone);
+      for (const q of open) w.release(q.b);
+      if (open.length) {
+        this.hookLatch = true;
+        this.events.push({ t: this.timeS, type: 'servo', detail: `${open.length} hook dibuka: ${open[0].b.type}` });
       }
     }
-    if (w.openTimer <= 0) this.servoOpen = false;
 
     w.step(dt, x, actions.cgBodyM ?? [0, 0, 0]);
 
-    const ready = w.readyGroup();
-    const lifting = ready !== 0 && -x[2] > w.dockZ + 0.2;
     let picked = 0;
-    for (const b of rig.bodies) {
-      const item = b.item;
-      if (item.state === 'field' && b.on && !b.floor && airborne) {
-        item.state = 'carried';
-        b.offTime = 0;
-        this.carried.push({ id: item.id, type: item.type, mass_kg: item.mass_kg, mountBodyM: [...this.opts.mountBodyM], external: true });
-        picked++;
-      } else if (item.state === 'carried') {
-        b.offTime = b.on ? 0 : b.offTime + dt;
-        if (b.offTime > 0.05) {
-          if (!this.servoOpen) this.events.push({ t: this.timeS, type: 'payload_lost', detail: `${item.type} lepas dari hook tanpa perintah` });
-          this.releaseHooked(b, airborne);
-        } else if (b.floor && region !== 'pantry' && !isFloorContactAllowed(this.arena, this.allowedFloorIds, ...w.bodyArenaXY(b))) {
-          if (!b.dragging) this.logViolation('payload_drag', `${item.type} menyentuh lantai di ${zone?.id ?? region ?? 'luar zona'}`);
-          b.dragging = true;
-        } else if (!b.floor) b.dragging = false;
+    for (const st of w.stations) {
+      if (!st.rig.active) continue;
+      const ready = st.readyGroup();
+      if (ready) {
+        // hook untuk payload yang belum terbuka kuncinya diputar turun sebelum unit naik
+        const group = st.rig.bodies.filter((b) => b.g === ready);
+        for (const b of group.slice(st.catchLimit[ready])) w.servos.open(b.hook, 0.5, b.side);
+        if (-x[2] > st.dockZ + 0.2) {
+          st.lifted[ready] = true;
+          const left = group.filter((b) => b.item.state === 'field').length, missed = left - (6 - st.catchLimit[ready]);
+          if (missed > 0) this.events.push({ t: this.timeS, type: 'pickup_missed', detail: `${missed} ${st.typeOf[ready]} tertinggal di pusat` });
+        }
+      }
+      for (const b of st.rig.bodies) {
+        const item = b.item;
+        if (item.state === 'field' && st.lifted[b.g] && b.rest > 0.5) b.asleep = true; // tertinggal di pusat, tidak perlu dihitung lagi
+        if (item.state === 'field' && b.on && !b.floor && airborne) {
+          item.state = 'carried';
+          b.offTime = 0;
+          if (item.type === 'foam_ball') this.takenFoam++;
+          if (item.type === 'cube_beanbag') this.takenCube++;
+          this.carried.push({ id: item.id, type: item.type, mass_kg: item.mass_kg, mountBodyM: [...this.opts.mountBodyM], external: true });
+          picked++;
+        } else if (item.state === 'carried') {
+          b.offTime = b.on ? 0 : b.offTime + dt;
+          if (b.offTime > 0.05) {
+            if (!w.releasing(b)) this.events.push({ t: this.timeS, type: 'payload_lost', detail: `${item.type} lepas dari hook tanpa perintah` });
+            this.releaseHooked(b, st, airborne);
+          } else if (b.floor && region !== 'pantry' && !isFloorContactAllowed(this.arena, this.allowedFloorIds, ...st.bodyArenaXY(b))) {
+            if (!b.dragging) this.logViolation('payload_drag', `${item.type} menyentuh lantai di ${zone?.id ?? region ?? 'luar zona'}`);
+            b.dragging = true;
+            b.clearS = 0;
+          } else if (b.dragging && !b.floor && (b.clearS += dt) > 0.5) b.dragging = false; // satu seretan = satu pelanggaran
+        }
       }
     }
     // Hook menangkap dalam selang milidetik; dicatat sebagai satu kejadian
     this.hookedCount += picked;
     this.hookedTimer = picked ? 0.1 : this.hookedTimer - dt;
     if (this.hookedCount && this.hookedTimer <= 0) {
-      this.events.push({ t: this.timeS, type: 'pickup', detail: `${this.hookedCount} beanbag terkait di hook` });
+      this.events.push({ t: this.timeS, type: 'pickup', detail: `${this.hookedCount} ${this.carried.at(-1)?.type ?? 'payload'} terkait di hook` });
       this.hookedCount = 0;
-    }
-    if (lifting) {
-      w.lifted[ready] = true;
-      const left = rig.bodies.filter((b) => b.g === ready && b.item.state === 'field').length;
-      if (left) this.events.push({ t: this.timeS, type: 'pickup_missed', detail: `${left} ${TYPE_OF[ready]} tertinggal di pusat` });
     }
 
     for (const pl of this.dropped) {
       if (!pl.external || pl.resting) continue;
       const b = pl.body;
-      pl.p = w.frame.posToNed(b.p);
-      pl.v = w.frame.vecToNed(b.v);
+      pl.p = pl.station.frame.posToNed(b.p);
+      pl.v = pl.station.frame.vecToNed(b.v);
       if (b.rest >= (this.opts.worldOpts.restTimeS ?? REST_CRITERIA_ESTIMATE.timeS)) {
-        pl.radius_m = rig.footprintRadius(b);
+        pl.radius_m = pl.station.rig.footprintRadius(b);
         pl.resting = true;
         b.asleep = true;
         b.on = false;

@@ -6,52 +6,57 @@ import { arenaToThree, nedToThree } from '../src/render/coords.js';
 
 const WALL_H_VISUAL = 2.0; // tinggi dinding TBD di data; hanya untuk tampilan
 
+/** Warna dari style.css, sehingga arena ikut tema terang/gelap. */
+function cssColor(name) {
+  const el = document.createElement('i');
+  el.style.color = `var(${name})`;
+  document.body.append(el);
+  const c = new THREE.Color().setStyle(getComputedStyle(el).color);
+  el.remove();
+  return c;
+}
+
 export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
   const g = new THREE.Group();
-  const [W, H] = arena.size_m.value;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ color: 0x3a3f45 }));
-  floor.rotation.x = -Math.PI / 2;
-  const c = arenaToThree([W / 2, H / 2, 0]);
-  floor.position.set(...c);
-  g.add(floor);
-  const grid = new THREE.GridHelper(Math.max(W, H), Math.max(W, H), 0x555555, 0x444444);
-  grid.position.set(...c);
-  grid.position.y += 0.005;
+  const [W, H] = arena.size_m.value, c = arenaToThree([W / 2, H / 2, 0]);
+  const col = Object.fromEntries(['floor', 'grid', 'wall', 'zone', 'a', 'b', 'red', 'line'].map((k) => [k, cssColor(`--${k}`)]));
+  const flat = (w, h, x, y, z, m) => {
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    o.rotation.x = -Math.PI / 2;
+    o.position.set(...arenaToThree([x, y, z]));
+    o.receiveShadow = true;
+    g.add(o);
+    return o;
+  };
+  flat(W, H, W / 2, H / 2, 0, new THREE.MeshLambertMaterial({ color: col.floor }));
+  const grid = new THREE.GridHelper(Math.max(W, H), Math.max(W, H), col.grid, col.grid);
+  grid.position.set(c[0], 0.001, c[2]);
   g.add(grid);
 
-  const colors = { pantry: 0x2d6a4f, launchpad: 0x2b6cb0, ice_cream_maker: 0x9f7aea, oven: 0xc05621, serving_counter_region: 0x718096 };
+  // wilayah hanya diberi garis tepi; zona ambil biru, zona antar oranye
   for (const r of arena.regions) {
     const { x0, y0, x1, y1 } = r.rect;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), new THREE.MeshBasicMaterial({ color: colors[r.id] ?? 0x888888, transparent: true, opacity: 0.35 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(...arenaToThree([(x0 + x1) / 2, (y0 + y1) / 2, 0.007]));
-    g.add(m);
+    const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => new THREE.Vector3(...arenaToThree([x, y, 0.004])));
+    g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col.zone })));
   }
+  const tint = col.floor.getHSL({}).l > 0.4 ? { pickup: 0.2, drop: 0.42 } : { pickup: 0.09, drop: 0.2 }; // tema gelap cukup warna tipis
   for (const z of arena.zones) {
-    const [sx, sy] = z.size_m;
-    const col = z.kind === 'pickup' ? 0x48bb78 : 0xf6e05e;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(...arenaToThree([z.center[0], z.center[1], 0.009])); // di bawah rail mesin penarik (tinggi 8,6 mm ke atas)
-    g.add(m);
+    const [sx, sy] = z.size_m, k = z.kind === 'pickup' ? col.b : col.a;
+    flat(sx - 0.03, sy - 0.03, z.center[0], z.center[1], 0.003, new THREE.MeshLambertMaterial({ color: col.floor.clone().lerp(k, tint[z.kind]) })); // tipis, di bawah rail dan slider
   }
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e0, transparent: true, opacity: 0.55 });
+  const wallMat = new THREE.MeshLambertMaterial({ color: col.wall, transparent: true, opacity: 0.32, depthWrite: false });
+  const edgeMat = new THREE.LineBasicMaterial({ color: col.wall });
   for (const w of arena.walls) {
     const [x1, y1] = w.p1, [x2, y2] = w.p2;
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(len, wallHeightM, 0.08), wallMat);
+    const geo = new THREE.BoxGeometry(Math.hypot(x2 - x1, y2 - y1), wallHeightM, 0.08);
+    const m = new THREE.Mesh(geo, wallMat);
     m.position.set(...arenaToThree([(x1 + x2) / 2, (y1 + y2) / 2, wallHeightM / 2]));
     m.rotation.y = Math.atan2(y2 - y1, x2 - x1);
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
     g.add(m);
   }
-  const rl = arena.red_line;
-  const pts = [new THREE.Vector3(...arenaToThree([...rl.p1, 0.03])), new THREE.Vector3(...arenaToThree([...rl.p2, 0.03]))];
-  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xff3030 })));
-
-  g.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
-  sun.position.set(5, 15, 5);
-  g.add(sun);
+  const rl = arena.red_line, L = Math.hypot(rl.p2[0] - rl.p1[0], rl.p2[1] - rl.p1[1]);
+  flat(L, 0.05, (rl.p1[0] + rl.p2[0]) / 2, (rl.p1[1] + rl.p2[1]) / 2, 0.005, new THREE.MeshBasicMaterial({ color: col.red }));
   return g;
 }
 
@@ -94,14 +99,14 @@ export class PayloadVisuals {
     this.lastCarriedSig = '';
     this.pathLine = new THREE.Line(
       new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ color: 0x00e5ff })
+      new THREE.LineBasicMaterial({ color: 0xd94300 })
     );
     scene.add(this.pathLine);
   }
 
   sync(mission, pathXY = null) {
     for (const item of mission.fieldPayloads) {
-      if (item.external) continue; // beanbag di mesin penarik digambar winch3d.js
+      if (item.external) continue; // payload di mesin penarik digambar winch3d.js
       let mesh = this.fieldMeshes.get(item.id);
       if (!mesh) {
         mesh = makePayloadMesh(item.type);

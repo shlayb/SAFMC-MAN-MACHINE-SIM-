@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Uji mesin penarik beanbag: konversi Z-atas <-> NED/FRD, dok TOP BASE, pengaitan 6 beanbag, beban ke drone, pelepasan servo.
+// Uji mesin penarik payload: konversi Z-atas <-> NED/FRD, dok TOP BASE, pengaitan 6 beanbag, beban ke drone, pelepasan servo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { cross, mulMV, quatToMatrix } from '../src/physics/math.js';
 import { makeCfg } from '../src/data/synthetic.js';
 import { arenaToNed } from '../src/world/arena.js';
 import { MachineFrame, mulMM, transpose } from '../src/world/zup.js';
-import { WinchSystem, flyingUnitItem, winchLoad } from '../src/world/winch.js';
+import { WinchSystem, flyingUnitItem } from '../src/world/winch.js';
 import { MissionEngine, computeDynamicMass } from '../src/mission/engine.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
@@ -18,10 +18,11 @@ const yawQ = (deg) => [Math.cos((deg * Math.PI) / 360), 0, 0, Math.sin((deg * Ma
 const WEST = yawQ(-90);
 
 /** Gerakkan unit secara kinematik (posisi, kecepatan, yaw diberikan) melewati MissionEngine. */
-function driver({ q = WEST, ...opts } = {}) {
+function driver({ q = WEST, start = [10, 2.5, 0.30], prep = null, ...opts } = {}) {
   const eng = new MissionEngine(arena, missionCfg, { winch, capacity: 6, ...opts });
   const dt = 0.0005;
-  let p = [10, 2.5, 0.30];
+  prep?.(eng);
+  let p = start;
   const go = (to, seconds, actions = {}) => {
     const n = Math.round(seconds / dt), v = to.map((c, i) => (c - p[i]) / seconds);
     for (let i = 0; i < n; i++) {
@@ -103,16 +104,16 @@ test('drone.js: gaya dan momen luar masuk persamaan gerak; tanpa keduanya hasil 
 
 test('denah: 12 rail jatuh di beanbag warna yang sama pada data/arena.json; putaran salah ditolak', () => {
   const eng = new MissionEngine(arena, missionCfg, { winch });
-  const ids = new Set(eng.winch.rig.bodies.map((b) => b.item.id));
+  const ids = new Set(eng.winch.pantry.rig.bodies.map((b) => b.item.id));
   assert.equal(ids.size, 12);
-  for (const b of eng.winch.rig.bodies) assert.equal(b.item.type, b.g > 0 ? 'green_beanbag' : 'red_beanbag');
+  for (const b of eng.winch.pantry.rig.bodies) assert.equal(b.item.type, b.g > 0 ? 'green_beanbag' : 'red_beanbag');
   const wrong = structuredClone(winch);
   wrong.machine.machine_yaw_deg.value = 0; // hijau dan merah tertukar
   assert.throws(() => new MissionEngine(arena, missionCfg, { winch: wrong }), /tidak cocok/);
 });
 
 test('dok: corong menangkap simpangan kecil, meluruskan yaw, dan menolak yang di luar jangkauan', () => {
-  const w = new WinchSystem(arena, winch, missionCfg);
+  const w = new WinchSystem(arena, winch, missionCfg).pantry;
   const lower = (dx, yawDeg) => {
     w.reset();
     let x = initialState({ p: arenaToNed([10 + dx, 2.5, 0.26]), q: yawQ(yawDeg) });
@@ -137,18 +138,18 @@ test('dok: corong menangkap simpangan kecil, meluruskan yaw, dan menolak yang di
 });
 
 test('motor: hanya menarik saat parkir, 585 mm dalam ~5,9 s, satu warna dulu', () => {
-  assert.ok(Math.abs(winchLoad(winch, 0.085).timeS - 5.93) < 0.01);
+  assert.ok(Math.abs(new WinchSystem(arena, winch, missionCfg).pantry.load.timeS - 5.93) < 0.01);
   const { eng, go } = driver();
   go([10, 2.5, 0.30], 0.2, { pickup: true, preferredPickupType: 'green_beanbag' });
-  assert.equal(eng.winch.motor, 0, 'belum parkir: motor diam');
+  assert.equal(eng.winch.pantry.motor, 0, 'belum parkir: motor diam');
   go([10, 2.5, 0.13], 0.5);
-  assert.equal(eng.winch.docked, true);
+  assert.equal(eng.winch.pantry.docked, true);
   go([10, 2.5, 0.139], 3, { pickup: true, preferredPickupType: 'green_beanbag' });
-  assert.equal(eng.winch.motor, 1, 'hijau = CW');
-  assert.equal(eng.winch.pull('red_beanbag').ok, false, 'merah menunggu hijau diangkat');
+  assert.equal(eng.winch.pantry.motor, 1, 'hijau = CW');
+  assert.equal(eng.winch.pantry.pull('red_beanbag').ok, false, 'merah menunggu hijau diangkat');
   go([10, 2.5, 0.139], 3.1, { pickup: true, preferredPickupType: 'green_beanbag' });
-  assert.equal(eng.winch.readyGroup(), 1);
-  assert.equal(eng.winch.progress('red_beanbag'), 0);
+  assert.equal(eng.winch.pantry.readyGroup(), 1);
+  assert.equal(eng.winch.pantry.progress('red_beanbag'), 0);
   assert.equal(eng.carried.length, 0, 'belum terkait sebelum drone naik');
 });
 
@@ -219,11 +220,96 @@ test('skor beanbag dari hook memakai aturan yang sama: zona benar +1 dan unlock,
   assert.deepEqual([eng.score, eng.unlockedFoam, eng.unlockedCube], [2, 1, 1]);
 });
 
-test('bola foam tetap memakai timer t_pickup walau mesin penarik aktif', () => {
-  const eng = new MissionEngine(arena, missionCfg, { winch, tPickupS: 1 });
+test('tanpa mesin di ice cream maker, bola foam tetap memakai timer t_pickup', () => {
+  const eng = new MissionEngine(arena, missionCfg, { winch: { ...winch, stations: {} }, tPickupS: 1 });
   eng.deliveredGreen = 1;
   const s = initialState({ p: arenaToNed([2.6, 17.5, 0.5]) });
   for (let i = 0; i < 60; i++) eng.step(s, s, 0.02, { armed: true, pickup: true });
   assert.deepEqual(eng.carried.map((p) => p.type), ['foam_ball']);
   assert.ok(!eng.carried[0].external);
+});
+
+// ---- Mesin bola foam (ice cream maker) dan kubus (oven) ----
+const ICE = [2.6, 17.5], OVEN = [17.4, 7.7];
+const STATIONS = [
+  { id: 'ice_cream_maker', type: 'foam_ball', at: ICE, q: WEST, mass: 0.042, unlock: (e, n) => { e.deliveredGreen = n; } },
+  { id: 'oven', type: 'cube_beanbag', at: OVEN, q: yawQ(0), mass: 0.030, unlock: (e, n) => { e.deliveredRed = n; } },
+];
+/** Parkir, tarik, lalu naik di satu mesin. */
+function pickAt(s, unlocked, extra = {}) {
+  const d = driver({ q: s.q, start: [...s.at, 0.3], prep: (e) => s.unlock(e, unlocked) });
+  d.go([...s.at, 0.13], 0.5);
+  d.go([...s.at, 0.139], 6.4, { pickup: true, ...extra });
+  d.go([...s.at, 0.139], 0.2);
+  d.go([...s.at, 0.75], 2.2);
+  return d;
+}
+
+test('rail bola dan kubus: ujung luar tepat di titik booklet, enam hook berbeda, tiba bersamaan', () => {
+  const w = new WinchSystem(arena, winch, missionCfg);
+  const items = (key, type) => arena.payload_start[key].items.map((it) => ({ type, pos: it.pos }));
+  for (const [id, key, type] of [['ice_cream_maker', 'ice_cream_maker_foam_balls', 'foam_ball'], ['oven', 'oven_cubes', 'cube_beanbag']]) {
+    const st = w.stations.find((s) => s.id === id);
+    assert.equal(new Set(st.matchField(items(key, type), 0.012)).size, 6, 'titik berat <= 12 mm dari tanda silang');
+    assert.equal(new Set(st.rig.bodies.map((b) => ((b.k % 360) + 360) % 360)).size, 6);
+    for (const b of st.rig.bodies) {
+      assert.ok(Math.abs(b.travelMm - st.load.turnRad * b.rho) < 1e-6, 'mentok pada putaran yang sama');
+      assert.ok(b.woundMm + 0.8 < winch.machine.max_ring_radius_mm.value, `ring dan lilitan ${b.woundMm.toFixed(1)} mm muat di dalam tiang rangka`);
+      const rail = b.travelMm / 1000 + 0.35;
+      assert.ok(rail < 1.4);
+    }
+  }
+  const oven = w.stations.find((s) => s.id === 'oven').rig.bodies;
+  assert.deepEqual([...new Set(oven.map((b) => Math.round(b.coreMm)))].sort(), [30, 47], 'dua ukuran ring');
+});
+
+test('carrier bola dan kubus dalam batas booklet: 20 cm, 250 g, titik terendah <= 1 cm', () => {
+  const w = new WinchSystem(arena, winch, missionCfg);
+  for (const st of w.stations.slice(1)) {
+    const b = st.rig.bodies[0], pts = [...b.pts, ...b.loop];
+    for (const k of [0, 1, 2]) assert.ok(Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k])) < 200);
+    assert.ok(Math.min(...pts.map((p) => p[2])) <= 10);
+    assert.ok(winch.stations[st.id].carrier.mass_kg.value < 0.25);
+  }
+});
+
+for (const s of STATIONS) {
+  test(`${s.type}: 6 terkait, reaksi = berat, dilepas satu per satu`, () => {
+    const { eng, go, pos } = pickAt(s, 6);
+    assert.equal(eng.carried.length, 6);
+    assert.equal(s.type === 'foam_ball' ? eng.takenFoam : eng.takenCube, 6);
+    go(pos(), 1);
+    let fz = 0;
+    for (let i = 0; i < 200; i++) { go(pos(), 0.01); fz += eng.externalLoad.force[2] / 200; }
+    const W = 6 * (s.mass + winch.stations[s.id].carrier.mass_kg.value) * 9.80665;
+    assert.ok(Math.abs(fz - W) < 0.03 * W, `gaya ${fz} N, berat ${W} N`);
+    go(pos(), 1, { drop: true }); // ditahan: tetap hanya satu
+    assert.equal(eng.carried.length, 5);
+    go(pos(), 0.1);
+    go(pos(), 1, { drop: true }); // ditekan lagi: satu lagi
+    assert.equal(eng.carried.length, 4);
+    const id = eng.carried[2].id;
+    go(pos(), 1, { drop: true, dropItemId: id });
+    assert.equal(eng.carried.some((c) => c.id === id), false);
+    assert.equal(eng.carried.length, 3);
+    assert.equal(eng.events.some((e) => e.type === 'payload_lost'), false);
+  });
+
+  test(`${s.type}: mesin mengikuti aturan unlock`, () => {
+    const locked = pickAt(s, 0);
+    assert.equal(locked.eng.winch.pulling, null);
+    assert.equal(locked.eng.carried.length, 0, 'masih terkunci: motor tidak jalan');
+    const part = pickAt(s, 4);
+    assert.equal(part.eng.carried.length, 4, 'hanya 4 terbuka: 2 hook diputar turun');
+    assert.equal(part.eng.events.some((e) => e.type === 'pickup_missed'), false);
+    assert.equal(part.eng.violations.length, 0);
+  });
+}
+
+test('pengaitan bola dan kubus tahan salah parkir 3,5 mm dan 4 derajat', () => {
+  for (const s of STATIONS) for (const sg of [1, -1]) {
+    const yaw = (s.id === 'oven' ? 0 : -90) + 4 * sg;
+    const { eng } = pickAt({ ...s, at: [s.at[0] + 0.0035 * sg, s.at[1]], q: yawQ(yaw) }, 6);
+    assert.equal(eng.carried.length, 6, `${s.type} yaw ${yaw}`);
+  }
 });

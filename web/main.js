@@ -26,13 +26,20 @@ const DT = baseControl.looptime_us.value * 1e-6; // 2000 Hz
 const PILOT_DIV = 20; // 100 Hz
 
 // ---- Three.js Scene ----
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
+const $ = (id) => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
-document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.prepend(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87a9c8);
+const scene = new THREE.Scene(); // latar transparan: warna halaman terlihat
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f98, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+scene.add(sun, sun.target);
 let arenaGroup = buildArena(arena, 2.0);
 scene.add(arenaGroup);
 const droneMesh = buildDroneMesh();
@@ -41,12 +48,42 @@ const visuals = new PayloadVisuals(scene, droneMesh);
 const plainDroneParts = droneMesh.children.filter((o) => o.name !== 'cargo'); // bentuk lama, dipakai bila mesin penarik dimatikan
 const winchVisuals = new WinchVisuals(scene, droneMesh, winchCfg);
 winchVisuals.loadModels().catch((e) => console.error('Model CAD gagal dimuat, memakai bentuk pengganti:', e));
-const cam = new THREE.PerspectiveCamera(95, innerWidth / innerHeight, 0.05, 200);
-addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight);
-  cam.aspect = innerWidth / innerHeight;
+const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
+new ResizeObserver(() => {
+  renderer.setSize(view.clientWidth, view.clientHeight);
+  cam.aspect = view.clientWidth / view.clientHeight;
   cam.updateProjectionMatrix();
+}).observe(view);
+// tema terang/gelap berubah: bangun ulang arena dengan warna baru dari style.css
+const retheme = () => rebuildArenaWalls(settings.wallHeightM);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// Kamera selain FPV mengitari satu titik: seret untuk memutar, roda untuk mendekat.
+const deg = Math.PI / 180;
+const ORBIT = {
+  1: { az: 0, el: 24, dist: 2.6 },    // ikuti drone; az relatif terhadap hidung
+  2: { az: 0, el: 89.9, dist: 31 },   // atas
+  3: { az: 32, el: 34, dist: 2.7 },   // pantry
+  4: { az: 32, el: 34, dist: 2.7 },   // ice cream maker
+  5: { az: 32, el: 36, dist: 3.3 },   // oven
+};
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const o = ORBIT[camIdx];
+  if (!drag || !o) return;
+  o.az -= (e.clientX - drag[0]) * 0.35;
+  o.el = Math.min(89.9, Math.max(4, o.el + (e.clientY - drag[1]) * 0.3));
+  drag = [e.clientX, e.clientY];
 });
+for (const t of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(t, () => { drag = null; });
+renderer.domElement.addEventListener('wheel', (e) => {
+  const o = ORBIT[camIdx];
+  if (!o) return;
+  e.preventDefault();
+  o.dist = Math.min(45, Math.max(0.7, o.dist * Math.exp(e.deltaY * 0.001)));
+}, { passive: false });
 
 // ---- State Pengaturan & Simulasi ----
 let settings = createDefaultSettings(baseControl, missionCfg, winchCfg);
@@ -55,7 +92,7 @@ let draft = { ...settings };
 let playing = false;
 let hasStartedOnce = false;
 let autopilot = true; // default dipilih di menu start: Pilot Virtual
-let camIdx = 2;       // default di menu start: Atas (Arena) agar langsung kelihatan
+let camIdx = 3;       // pantry: mesin penarik langsung kelihatan
 let simSpeed = 1;
 let armSw = false, killSw = false, linkLoss = false;
 let kbThrottle = 1000;
@@ -96,6 +133,12 @@ function buildActivePhysics(s) {
   return c;
 }
 
+/** data/winch.json sesuai Settings: tanpa bagian stations, bola dan kubus kembali memakai timer lama. */
+function activeWinch(s) {
+  if (!s.useWinch) return null;
+  return s.useWinchServe ? winchCfg : { ...winchCfg, stations: {} };
+}
+
 function rebuildArenaWalls(wallHeightM) {
   scene.remove(arenaGroup);
   arenaGroup = buildArena(arena, wallHeightM);
@@ -118,8 +161,6 @@ function resetDroneAtLaunchpad() {
 function applySettingsAndReset(newSettings) {
   settings = { ...newSettings };
   Object.assign(draft, settings); // objek yang sama dengan yang dipegang panel Settings, agar bisa diterapkan berulang
-  cam.fov = settings.fovDeg;
-  cam.updateProjectionMatrix();
   rebuildArenaWalls(settings.wallHeightM);
 
   activeControl = buildActiveControl(settings);
@@ -135,10 +176,10 @@ function applySettingsAndReset(newSettings) {
     orders: createServingOrders({ preset: settings.orderPreset, seed: settings.orderSeed }),
     mountBodyM: [settings.mountXcm / 100, settings.mountYcm / 100, settings.mountZcm / 100],
     worldOpts: { wallHeightM: settings.wallHeightM },
-    winch: settings.useWinch ? winchCfg : null,
+    winch: activeWinch(settings),
   });
   for (const o of plainDroneParts) o.visible = !settings.useWinch;
-  for (const o of [winchVisuals.machine, winchVisuals.bags, winchVisuals.unit]) o.visible = settings.useWinch;
+  winchVisuals.attach(mission.winch);
   visuals.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;
 
   pilot = new VirtualPilot(arena, activeControl, {
@@ -165,84 +206,53 @@ function applySettingsAndReset(newSettings) {
   visuals.clear();
   csvRows = [];
   resultShown = false;
-  document.getElementById('result-overlay').classList.add('hidden');
+  $('result-overlay').classList.add('hidden');
   resetDroneAtLaunchpad();
   syncButtons();
 }
 
 // ---- UI Wiring ----
-const $ = (id) => document.getElementById(id);
+const press = (sel, key, value) => document.querySelectorAll(`${sel} button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[key] === String(value)));
 
 function syncButtons() {
-  const playBtn = $('btn-play');
-  playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
-  playBtn.classList.toggle('primary', !playing);
-  playBtn.classList.toggle('warn', playing);
-
-  const pBtn = $('btn-pilot');
-  pBtn.textContent = autopilot ? '🤖 Pilot Virtual: ON' : '🤖 Pilot Virtual: OFF';
-  pBtn.classList.toggle('active', autopilot);
-
-  document.querySelectorAll('#seg-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
-  document.querySelectorAll('#menu-cam .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.cam) === camIdx));
-  document.querySelectorAll('#seg-speed .btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.speed) === simSpeed));
-  document.querySelectorAll('#seg-alt .btn').forEach((b) => b.classList.toggle('active', b.dataset.alt === settings.altMode));
-
-  $('btn-arm').classList.toggle('success', armSw || (autopilot && out?.armed));
-  $('btn-kill').classList.toggle('active', killSw);
-  $('btn-link').textContent = linkLoss ? 'Link: LOST' : 'Link: OK';
-  $('btn-link').classList.toggle('danger', linkLoss);
+  $('btn-play').textContent = playing ? 'Jeda' : hasStartedOnce ? 'Lanjutkan' : 'Mulai misi';
+  $('pick-auto').setAttribute('aria-pressed', autopilot);
+  $('pick-manual').setAttribute('aria-pressed', !autopilot);
+  press('#seg-cam', 'cam', camIdx);
+  press('#seg-speed', 'speed', simSpeed);
+  press('#seg-alt', 'alt', settings.altMode);
+  $('btn-arm').setAttribute('aria-pressed', armSw || (autopilot && out?.armed === true));
+  $('btn-kill').setAttribute('aria-pressed', killSw);
+  $('btn-link').setAttribute('aria-pressed', linkLoss);
 }
 
 function setPlaying(v) {
   playing = v;
-  if (playing) {
-    hasStartedOnce = true;
-    $('menu-overlay').classList.add('hidden');
-  } else {
-    $('menu-title').textContent = hasStartedOnce ? 'Simulasi Dijeda' : 'FPV Mission Simulator';
-    $('btn-start-game').textContent = hasStartedOnce ? '▶ LANJUTKAN' : '▶ PLAY SIMULASI';
-    $('menu-overlay').classList.remove('hidden');
-  }
+  if (playing) hasStartedOnce = true;
   syncButtons();
 }
 
 function openSettings(open) {
   $('settings-drawer').classList.toggle('open', open);
+  $('settings-drawer').inert = !open;
+  if (open) $('btn-close-settings').focus();
 }
 
-// Menu overlay cards & start button
-$('pick-auto').addEventListener('click', () => {
-  autopilot = true;
-  $('pick-auto').classList.add('selected');
-  $('pick-manual').classList.remove('selected');
+function setAutopilot(v) {
+  autopilot = v;
+  if (v) { killSw = false; linkLoss = false; }
   syncButtons();
-});
-$('pick-manual').addEventListener('click', () => {
-  autopilot = false;
-  $('pick-manual').classList.add('selected');
-  $('pick-auto').classList.remove('selected');
-  syncButtons();
-});
-$('menu-cam').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-cam]');
-  if (!b) return;
-  camIdx = Number(b.dataset.cam);
-  syncButtons();
-});
-$('btn-start-game').addEventListener('click', () => setPlaying(true));
-$('btn-menu-settings').addEventListener('click', () => openSettings(true));
+}
+$('pick-auto').addEventListener('click', () => setAutopilot(true));
+$('pick-manual').addEventListener('click', () => setAutopilot(false));
+// Setelah diklik tetikus, fokus dilepas supaya Spasi tetap berarti Arm, bukan menekan tombol tadi lagi
+addEventListener('click', (e) => { if (e.detail) e.target.closest('main button')?.blur(); });
 
 // Topbar buttons
 $('btn-play').addEventListener('click', () => setPlaying(!playing));
 $('btn-reset').addEventListener('click', () => {
   applySettingsAndReset(settings);
   if (!playing) setPlaying(true);
-});
-$('btn-pilot').addEventListener('click', () => {
-  autopilot = !autopilot;
-  if (autopilot) { killSw = false; linkLoss = false; }
-  syncButtons();
 });
 $('seg-cam').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cam]');
@@ -282,7 +292,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 function mountSettingsPanel() {
   buildSettingsUI($('settings-body'), draft, (key, d) => {
     // Beberapa setting bisa berlaku live tanpa reset!
-    if (key === 'fovDeg') { settings.fovDeg = d.fovDeg; cam.fov = d.fovDeg; cam.updateProjectionMatrix(); }
+    if (key === 'fovDeg') { settings.fovDeg = d.fovDeg; }
     if (key === 'camTiltDeg') { settings.camTiltDeg = d.camTiltDeg; }
     if (key === 'showPath') { settings.showPath = d.showPath; }
     if (key === 'manualMode') { settings.manualMode = d.manualMode; }
@@ -329,7 +339,6 @@ let optAbort = null;
 let optRanked = [];
 $('btn-optimizer').addEventListener('click', () => {
   if (playing) setPlaying(false);
-  $('menu-overlay').classList.add('hidden');
   $('opt-overlay').classList.remove('hidden');
 });
 $('btn-opt-close').addEventListener('click', () => {
@@ -341,24 +350,25 @@ $('opt-seeds').addEventListener('input', (e) => {
 });
 
 const SHORT_STRAT = {
-  green_first: 'Ice → Oven',
-  red_first: 'Oven → Ice',
-  mixed_ice_first: 'Campur (Ice→Oven)',
-  mixed_oven_first: 'Campur (Oven→Ice)',
+  green_first: 'Es krim, lalu oven',
+  red_first: 'Oven, lalu es krim',
+  mixed_ice_first: 'Campur, es krim dulu',
+  mixed_oven_first: 'Campur, oven dulu',
 };
+const SHORT_BAT = { synth_1500: '1500 mAh', est_1300: '1300 mAh', est_2000: '2000 mAh', est_5000: '5000 mAh' };
 
 function renderOptTable(ranked) {
   const tbody = $('opt-tbody');
   if (!ranked.length) return;
   tbody.innerHTML = ranked.map((r, i) => `
     <tr class="${i === 0 ? 'winner' : ''}">
-      <td>#${r.rank}</td>
+      <td>${r.rank}</td>
       <td>${SHORT_STRAT[r.strategy] ?? r.strategy}</td>
       <td>${r.capacity}</td>
-      <td>${r.battery}</td>
+      <td>${SHORT_BAT[r.battery] ?? r.battery}</td>
       <td>${r.avgScore}/${r.maxScore}</td>
       <td>${r.completionPct}%</td>
-      <td>${r.avgLastScoreTimeS}s</td>
+      <td>${r.avgLastScoreTimeS} s</td>
       <td>${r.avgTrips}</td>
       <td>${r.avgSwaps}</td>
       <td>${r.avgMah}</td>
@@ -375,7 +385,7 @@ $('btn-opt-run').addEventListener('click', async () => {
   const altMode = $('opt-alt').value;
   const quick = $('opt-scope').value === 'quick';
   if (!strategies.length || !capacities.length || !batteries.length) {
-    $('opt-prog').textContent = 'Pilih minimal 1 strategi, 1 kapasitas, dan 1 baterai.';
+    $('opt-prog').textContent = 'Pilih minimal satu urutan, satu kapasitas, dan satu baterai.';
     return;
   }
 
@@ -405,7 +415,7 @@ $('btn-opt-run').addEventListener('click', async () => {
   try {
     for (let i = 0; i < jobs.length; i++) {
       const j = jobs[i];
-      $('opt-prog').textContent = `Menjalankan ${i + 1}/${jobs.length}: ${j.strategy} | kap=${j.capacity} | ${j.battery} | seed=${j.seed}...`;
+      $('opt-prog').textContent = `Menjalankan ${i + 1} dari ${jobs.length}: ${SHORT_STRAT[j.strategy]}, ${SHORT_BAT[j.battery]}, seed ${j.seed}.`;
       $('opt-bar').style.width = `${Math.round((i / jobs.length) * 100)}%`;
       const ep = await runMissionEpisodeAsync({
         arena,
@@ -416,7 +426,7 @@ $('btn-opt-run').addEventListener('click', async () => {
         tPickupS: settings.tPickupS,
         tDropS: settings.tDropS,
         tSwapS: settings.tSwapS,
-        winch: settings.useWinch ? winchCfg : null,
+        winch: activeWinch(settings),
         maxTerrainFollowAltCm: Math.max(120, settings.maxTerrainFollowAltCm),
         maxSimTimeS: quick ? 360 : missionCfg.timing.mission_s.value,
       }, { chunkSteps: 14000, signal: optAbort.signal });
@@ -427,12 +437,12 @@ $('btn-opt-run').addEventListener('click', async () => {
     $('opt-bar').style.width = '100%';
     const w = optRanked[0];
     $('opt-prog').textContent = w
-      ? `Selesai (${jobs.length} run). Pemenang: ${w.strategy} (kap ${w.capacity}, ${w.battery}) — ${w.avgScore}/${w.maxScore} poin dalam ${w.avgLastScoreTimeS}s!`
+      ? `Selesai. Terbaik: ${SHORT_STRAT[w.strategy]}, ${w.avgScore} dari ${w.maxScore} poin dalam ${w.avgLastScoreTimeS} detik.`
       : 'Selesai.';
     $('btn-opt-apply').disabled = !w;
     $('btn-opt-csv').disabled = !optRanked.length;
   } catch (err) {
-    $('opt-prog').textContent = err.message === 'aborted' ? `Dihentikan (${episodes.length}/${jobs.length} selesai).` : `Error: ${err.message}`;
+    $('opt-prog').textContent = err.message === 'aborted' ? `Dihentikan setelah ${episodes.length} dari ${jobs.length}.` : `Gagal: ${err.message}`;
     if (optRanked.length) {
       $('btn-opt-apply').disabled = false;
       $('btn-opt-csv').disabled = false;
@@ -483,8 +493,11 @@ addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (keys.has(e.code)) return;
   keys.add(e.code);
+  if (e.code.startsWith('Arrow') && !autopilot) e.preventDefault(); // jangan menggulir panel saat menerbangkan drone
   if (e.code === 'Escape') {
     if ($('settings-drawer').classList.contains('open')) openSettings(false);
+    else if (!$('opt-overlay').classList.contains('hidden')) $('btn-opt-close').click();
+    else if (!$('result-overlay').classList.contains('hidden')) $('result-overlay').classList.add('hidden');
     else setPlaying(!playing);
   }
   if (e.code === 'Space') { e.preventDefault(); armSw = !armSw; syncButtons(); }
@@ -495,12 +508,8 @@ addEventListener('keydown', (e) => {
     settings.manualMode = MODES[idx];
     draft.manualMode = settings.manualMode;
   }
-  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 4; syncButtons(); }
-  if (e.code === 'KeyP') {
-    autopilot = !autopilot;
-    if (autopilot) { killSw = false; linkLoss = false; }
-    syncButtons();
-  }
+  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 6; syncButtons(); }
+  if (e.code === 'KeyP') setAutopilot(!autopilot);
   if (e.code === 'KeyV') {
     const order = ['off', 'althold', 'surface'];
     settings.altMode = order[(order.indexOf(settings.altMode) + 1) % 3];
@@ -527,7 +536,7 @@ function readManualSticks(dt) {
   const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g && g.axes.length >= 4);
   if (gp) {
     const us = (a) => 1500 - 500 * a;
-    return { roll: 1500 + 500 * gp.axes[0], pitch: us(gp.axes[1]), throttle: us(gp.axes[2]), yaw: 1500 + 500 * gp.axes[3], src: 'TX16S / Gamepad (TBD map)' };
+    return { roll: 1500 + 500 * gp.axes[0], pitch: us(gp.axes[1]), throttle: us(gp.axes[2]), yaw: 1500 + 500 * gp.axes[3], src: 'TX16S atau gamepad' };
   }
   const k = (c) => (keys.has(c) ? 1 : 0);
   if (k('KeyW')) kbThrottle += 400 * dt;
@@ -558,25 +567,95 @@ function showResultModal(sum) {
   resultShown = true;
   playing = false;
   syncButtons();
-  $('res-kicker').textContent = sum.disqualified ? 'DISKUALIFIKASI' : sum.ordersCompleted === sum.ordersTotal ? 'MISI LENGKAP!' : 'MISI BERAKHIR';
-  $('res-title').textContent = `Skor Akhir: ${sum.score} Poin`;
-  $('res-grid').innerHTML = `
-    <div class="stat-box"><div class="stat-lbl">Waktu Akhir</div><div class="stat-val">${fmtTime(sum.timeS)}</div></div>
-    <div class="stat-box"><div class="stat-lbl">Poin Terakhir</div><div class="stat-val accent">${fmtTime(sum.lastScoreTimeS)}</div></div>
-    <div class="stat-box"><div class="stat-lbl">Trip</div><div class="stat-val">${sum.trips}/${sum.maxTrips}</div></div>
-    <div class="stat-box"><div class="stat-lbl">Pesanan</div><div class="stat-val good">${sum.ordersCompleted}/${sum.ordersTotal}</div></div>
-    <div class="stat-box"><div class="stat-lbl">Sisa Baterai</div><div class="stat-val">${(x[IDX.soc] * 100).toFixed(0)}%</div></div>
-    <div class="stat-box"><div class="stat-lbl">Pelanggaran</div><div class="stat-val ${sum.violations ? 'bad' : ''}">${sum.violations}</div></div>
-  `;
+  $('res-title').textContent = `Skor ${sum.score}`;
+  $('res-kicker').textContent = sum.disqualified ? 'Didiskualifikasi karena tiga kali lewat di atas dinding.'
+    : sum.ordersCompleted === sum.ordersTotal ? 'Semua pesanan terkirim.' : 'Misi berakhir sebelum semua pesanan terkirim.';
+  $('res-grid').innerHTML = [
+    ['Poin terakhir', fmtTime(sum.lastScoreTimeS)], ['Waktu akhir', fmtTime(sum.timeS)], ['Trip', `${sum.trips} dari ${sum.maxTrips}`],
+    ['Pesanan lengkap', `${sum.ordersCompleted} dari ${sum.ordersTotal}`], ['Sisa baterai', `${(x[IDX.soc] * 100).toFixed(0)}%`],
+    ['Pelanggaran', sum.violations, sum.violations > 0],
+  ].map(([k, v, bad]) => `<dt>${k}</dt><dd class="${bad ? 'bad' : ''}">${v}</dd>`).join('');
   $('result-overlay').classList.remove('hidden');
 }
 
-const cargoLabels = {
-  green_beanbag: 'Hijau',
-  red_beanbag: 'Merah',
-  foam_ball: 'Bola',
-  cube_beanbag: 'Kubus',
-};
+const PAYLOAD_NAME = { green_beanbag: 'beanbag hijau', red_beanbag: 'beanbag merah', foam_ball: 'bola', cube_beanbag: 'kubus' };
+const STATION_NAME = { pantry: 'pantry', ice_cream_maker: 'es krim', oven: 'oven' };
+const num = (v, d = 0) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** Catatan MissionEngine -> kalimat singkat untuk layar. Kejadian lain tampil apa adanya. */
+function eventText({ type, detail }) {
+  const named = detail.replace(/green_beanbag|red_beanbag|foam_ball|cube_beanbag/g, (t) => PAYLOAD_NAME[t]).replace(/serving_(\d)/g, 'counter $1');
+  const dock = /TOP BASE (\w+)/.exec(detail);
+  switch (type) {
+    case 'dock': return `Parkir di mesin ${STATION_NAME[dock?.[1]] ?? ''}`;
+    case 'trip': return `Trip ke-${detail.replace(/\D/g, '')} keluar pantry`;
+    case 'winch': return named.replace(/^motor/, 'Motor');
+    case 'pickup': return `Terkait: ${named.replace(' terkait di hook', '')}`;
+    case 'score': return named.replace(/ \(unlock.*\)/, '');
+    case 'order_bonus': return named.replace('pesanan ', 'bonus, ');
+    case 'violation': return `Pelanggaran, ${named}`;
+    default: return named.charAt(0).toUpperCase() + named.slice(1);
+  }
+}
+
+// Nama tempat pada kamera atas
+const PLACES = [
+  ['Launchpad', arena.launchpad_start.pos, 0],
+  ['Pantry', arena.payload_start.pantry_beanbags.center, 1.4],
+  ['Ice cream maker', arena.payload_start.ice_cream_maker_foam_balls.center, -1.4],
+  ['Oven', arena.payload_start.oven_cubes.center, 1.4],
+  ['Serving counter', [9, 18.5], 0.8],
+].map(([name, [ax, ay], dy]) => {
+  const el = document.createElement('span');
+  el.textContent = name;
+  $('labs').append(el);
+  return { el, at: new THREE.Vector3(...arenaToThree([ax, ay + dy, 0])) };
+});
+const tmpV = new THREE.Vector3();
+function placeLabels() {
+  $('labs').hidden = camIdx !== 2;
+  if (camIdx !== 2) return;
+  for (const { el, at } of PLACES) {
+    tmpV.copy(at).project(cam);
+    el.style.transform = `translate(${((tmpV.x + 1) / 2) * view.clientWidth}px, ${((1 - tmpV.y) / 2) * view.clientHeight}px) translate(-50%, -50%)`;
+  }
+}
+
+/** Atur kamera; semua selain FPV memakai ORBIT. */
+function placeCamera(p) {
+  const fov = camIdx === 0 ? settings.fovDeg : 40;
+  const nearM = camIdx === 0 ? 0.05 : Math.max(0.05, ORBIT[camIdx].dist * 0.08); // bidang dekat ikut jarak supaya lantai tidak berkedip
+  if (cam.fov !== fov || cam.near !== nearM) { cam.fov = fov; cam.near = nearM; cam.updateProjectionMatrix(); }
+  view.classList.toggle('plan', camIdx === 2);
+  if (camIdx === 0) { // FPV
+    cam.position.set(...p);
+    cam.quaternion.copy(droneMesh.quaternion);
+    cam.rotateX((settings.camTiltDeg * Math.PI) / 180);
+    if (mission.winch) { cam.translateY(0.04); cam.translateZ(-0.1); } // kamera di hidung unit terbang
+    else cam.translateY(0.03);
+    return;
+  }
+  const o = ORBIT[camIdx];
+  let t, az = o.az * deg;
+  if (camIdx === 1) {
+    t = [p[0], p[1] - 0.08, p[2]];
+    const f = tmpV.set(0, 0, -1).applyQuaternion(droneMesh.quaternion);
+    az += Math.atan2(-f.x, -f.z);
+  } else if (camIdx === 2) t = arenaToThree([10, 10, 0]);
+  else t = arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0.12]);
+  // layar sempit: mundur supaya lebar objek tetap muat
+  const d = o.dist * Math.max(1, (camIdx === 2 ? 1.05 : 1.15) / cam.aspect), el = o.el * deg;
+  cam.position.set(t[0] + d * Math.cos(el) * Math.sin(az), Math.max(0.06, t[1] + d * Math.sin(el)), t[2] + d * Math.cos(el) * Math.cos(az));
+  cam.lookAt(...t);
+}
+
+let lastCargo = null, lastStatus = '', lastEvents = null, lastEvCount = -1;
+/** Status pilot virtual tanpa nama teknis. */
+function pilotText(s) {
+  const t = s.replace(/green_beanbag|red_beanbag|foam_ball|cube_beanbag/g, (k) => PAYLOAD_NAME[k]).replace(/serving_(\d)/g, 'counter $1')
+    .replace(/TOP BASE (pantry|ice_cream_maker|oven)/, (_, k) => `mesin ${STATION_NAME[k]}`).replace(' -> ', ' ke ').replace('Ice Cream Maker', 'es krim').replace('Oven', 'oven');
+  return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
+}
 
 function frame(now) {
   const dtWall = Math.min(0.05, (now - last) / 1000);
@@ -666,26 +745,20 @@ function frame(now) {
   if (mission.winch) winchVisuals.sync(mission.winch, playing && out?.armed, dtWall * simSpeed);
   visuals.sync(mission, autopilot && settings.showPath ? pilotOut?.path : null);
 
-  if (camIdx === 0) {
-    cam.position.set(...p);
-    cam.quaternion.copy(droneMesh.quaternion);
-    cam.rotateX((settings.camTiltDeg * Math.PI) / 180);
-    if (mission.winch) { cam.translateY(0.04); cam.translateZ(-0.1); } // kamera di hidung unit terbang
-    else cam.translateY(0.03);
-  } else if (camIdx === 1) {
-    const back = new THREE.Vector3(0, 0.7, 1.8).applyQuaternion(droneMesh.quaternion);
-    cam.position.set(p[0] + back.x, Math.max(0.25, p[1] + back.y), p[2] + back.z);
-    cam.lookAt(...p);
-  } else if (camIdx === 3) {
-    const [cx, cy] = arena.payload_start.pantry_beanbags.center; // dekat mesin penarik di pantry
-    cam.position.set(...arenaToThree([cx + 0.75, cy - 1.0, 0.8]));
-    cam.lookAt(...arenaToThree([cx, cy, 0.15]));
-  } else {
-    const center = arenaToThree([10, 10, 23]);
-    cam.position.set(...center);
-    cam.lookAt(...arenaToThree([10, 10, 0]));
+  placeCamera(p);
+  // bayangan tajam di sekitar yang sedang dilihat saja
+  const near = camIdx === 2 ? null : camIdx >= 3 ? arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0]) : p;
+  const c = near ?? arenaToThree([10, 10, 0]), w = near ? 1.9 : 13;
+  if (sun.userData.w !== w) {
+    sun.userData.w = w;
+    Object.assign(sun.shadow.camera, { left: -w, right: w, top: w, bottom: -w, near: 0.5, far: near ? 14 : 60 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = near ? 0.004 : 0.03;
   }
+  sun.target.position.set(c[0], 0, c[2]);
+  sun.position.set(c[0] - 0.35 * w * 2.4, w * 2.4, c[2] + 0.55 * w * 2.4);
   renderer.render(scene, cam);
+  placeLabels();
 
   // Perbarui OSD
   const pwr = powerState(x, cfg);
@@ -694,62 +767,63 @@ function frame(now) {
   $('hud-score').textContent = String(sum.score);
   $('hud-trip').textContent = `${sum.trips}/${sum.maxTrips}`;
   $('hud-orders').textContent = `${sum.ordersCompleted}/${sum.ordersTotal}`;
-  $('hud-unlock').textContent = `bola ${sum.unlockedFoam} · kubus ${sum.unlockedCube}`;
-  $('hud-drone').textContent = `#${sum.activeDrone} (${sum.dronesLeft})`;
-  $('hud-overfly').textContent = `${sum.wallOverflies}/3${sum.disqualified ? ' DQ' : ''}`;
+  $('hud-unlock').textContent = `${sum.unlockedFoam} bola, ${sum.unlockedCube} kubus`;
+  $('hud-drone').textContent = `${sum.activeDrone}, sisa ${sum.dronesLeft}`;
+  $('hud-overfly').textContent = `${sum.wallOverflies} dari 3`;
+  $('hud-overfly').className = sum.wallOverflies ? 'bad' : '';
   $('hud-viol').textContent = String(sum.violations);
+  $('hud-viol').className = sum.violations ? 'bad' : '';
 
-  $('hud-cargo').innerHTML = sum.carried.length
-    ? sum.carried.map((t) => `<span class="pill ${t}">${cargoLabels[t] ?? t}</span>`).join('')
-    : `<span class="pill empty">kosong (0/${mission.opts.capacity})</span>`;
-
-  const progWrap = $('hud-prog-wrap');
-  const progBar = $('hud-prog-bar');
-  const winchPull = mission.winch?.motor ? mission.winch.pulled[mission.winch.motor] / mission.winch.load.travelMm : 0;
-  if (winchPull > 0) {
-    progWrap.classList.add('show');
-    progBar.style.background = mission.winch.motor > 0 ? '#22c55e' : '#ef4444';
-    progBar.style.width = `${(winchPull * 100).toFixed(0)}%`;
-  } else if (mission.pickupTimer > 0) {
-    progWrap.classList.add('show');
-    progBar.style.background = '#22c55e';
-    progBar.style.width = `${Math.min(100, (mission.pickupTimer / mission.opts.tPickupS) * 100).toFixed(0)}%`;
-  } else if (mission.dropTimer > 0) {
-    progWrap.classList.add('show');
-    progBar.style.background = '#f59e0b';
-    progBar.style.width = `${Math.min(100, (mission.dropTimer / mission.opts.tDropS) * 100).toFixed(0)}%`;
-  } else {
-    progWrap.classList.remove('show');
+  const cargo = sum.carried.join();
+  if (cargo !== lastCargo) {
+    lastCargo = cargo;
+    $('hud-hooks').innerHTML = Array.from({ length: 6 }, (_, i) => `<s class="${sum.carried[i] ?? ''}"></s>`).join('');
+    const kinds = [...new Set(sum.carried)];
+    $('hud-cargo').textContent = kinds.map((k) => `${sum.carried.filter((c) => c === k).length} ${PAYLOAD_NAME[k]}`).join(', ') || 'kosong';
   }
+
+  const pulling = mission.winch?.pulling ?? null;
+  const [progName, prog, progColor] = pulling ? ['Spool', pulling.turned[pulling.motor] / pulling.load.turnRad, pulling.motor > 0 ? 'var(--b)' : 'var(--a)']
+    : mission.pickupTimer > 0 ? ['Ambil', mission.pickupTimer / mission.opts.tPickupS, 'var(--b)']
+      : mission.dropTimer > 0 ? ['Lepas', mission.dropTimer / mission.opts.tDropS, 'var(--a)'] : ['Spool', 0, 'var(--b)'];
+  const pct = Math.min(100, Math.round(prog * 100));
+  $('hud-prog-name').textContent = progName;
+  $('hud-prog-bar').style.width = `${pct}%`;
+  $('hud-prog-bar').style.background = progColor;
+  $('hud-prog-val').textContent = `${pct}%`;
 
   const socPct = Math.max(0, Math.min(100, x[IDX.soc] * 100));
-  $('hud-bat-v').textContent = `${pwr.V.toFixed(2)}V · ${pwr.I.toFixed(1)}A`;
-  $('hud-bat-soc').textContent = `${socPct.toFixed(0)}% (${mahUsed.toFixed(0)}mAh)`;
-  const batBar = $('hud-bat-bar');
-  batBar.style.width = `${socPct.toFixed(1)}%`;
-  batBar.style.background = socPct > 40 ? '#22c55e' : socPct > 20 ? '#f59e0b' : '#ef4444';
+  $('hud-bat-v').textContent = `${num(pwr.V, 1)} V, ${num(pwr.I, 1)} A`;
+  $('hud-bat-soc').textContent = `${socPct.toFixed(0)}%`;
+  $('hud-bat-bar').style.width = `${socPct.toFixed(1)}%`;
+  $('hud-bat-bar').style.background = socPct > 20 ? 'var(--good)' : 'var(--bad)';
 
-  $('hud-alt').textContent = `${(-x[IDX.p + 2]).toFixed(2)}m`;
+  $('hud-alt').textContent = `${num(-x[IDX.p + 2], 2)} m`;
   const ah = out?.althold;
-  const lidarEl = $('hud-lidar');
-  if (lidarEl && ah) {
-    lidarEl.textContent = ah.lidarTrusted ? `OK ${(ah.aglM ?? -x[IDX.p + 2]).toFixed(2)}m` : 'LOST (>2m/tilt)';
-    lidarEl.style.color = ah.lidarTrusted ? '#22c55e' : '#f59e0b';
-  }
-  $('hud-spd').textContent = `${Math.hypot(x[3], x[4], x[5]).toFixed(1)}m/s`;
-  $('hud-mass').textContent = `${(cfg.mass.m + mission.hangingMassKg).toFixed(3)}kg`;
-  const altTag = settings.altMode === 'off' ? '' : `+${settings.altMode === 'surface' ? 'surf' : 'alt'}`;
-  $('hud-mode').textContent = `${autopilot ? 'auto' : settings.manualMode}${altTag}`;
-  $('hud-arm').textContent = out?.armed ? 'ARMED' : 'DISARM';
-  $('hud-arm').style.color = out?.armed ? '#22c55e' : '#94a3b8';
-  $('hud-pilot-status').textContent = autopilot
-    ? `🤖 ${pilot.statusText} (seed ${pilot.seed})`
-    : `🎮 Input: ${sticks.src}`;
+  $('hud-lidar').textContent = !ah || ah.lidarTrusted ? `${num(-x[IDX.p + 2], 2)} m` : 'di luar jangkauan';
+  $('hud-spd').textContent = `${num(Math.hypot(x[3], x[4], x[5]), 1)} m/s`;
+  $('hud-mass').textContent = `${num(cfg.mass.m + mission.hangingMassKg, 2)} kg`;
+  const altTag = { off: '', althold: ', AltHold', surface: ', Surface' }[settings.altMode];
+  $('hud-mode').textContent = `${autopilot ? 'Angle' : settings.manualMode.charAt(0).toUpperCase() + settings.manualMode.slice(1)}${altTag}`;
+  $('hud-arm').textContent = out?.armed ? 'Menyala' : 'Mati';
+  const status = !hasStartedOnce ? 'Tekan Mulai misi. Seret untuk memutar tampilan.'
+    : !playing ? 'Dijeda.'
+      : autopilot ? pilotText(pilot.statusText)
+        : `Manual dengan ${sticks.src}.${mission.winch?.docked ? ` Parkir di mesin ${STATION_NAME[mission.winch.docked.id]}.` : ''}`;
+  if (status !== lastStatus) $('hud-pilot-status').textContent = lastStatus = status;
 
   updateStickDots(sticks);
 
-  const lastEv = mission.events.slice(-5).map((e) => `[${fmtTime(e.t)}] ${e.type}: ${e.detail}`).join('\n');
-  $('events').textContent = lastEv || '(belum ada kejadian misi)';
+  if (mission.events !== lastEvents || mission.events.length !== lastEvCount) {
+    lastEvents = mission.events;
+    lastEvCount = mission.events.length;
+    $('events').replaceChildren(...mission.events.slice(-4).map((e) => {
+      const li = document.createElement('li'), t = document.createElement('time');
+      t.textContent = fmtTime(e.t);
+      li.append(t, eventText(e));
+      return li;
+    }));
+  }
 
   requestAnimationFrame(frame);
 }
@@ -762,5 +836,5 @@ window.__sim = {
   get pilot() { return pilot; },
   get settings() { return settings; },
   set playing(v) { setPlaying(v); },
-  set autopilot(v) { autopilot = v; syncButtons(); },
+  set autopilot(v) { setAutopilot(v); },
 };

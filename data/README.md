@@ -9,7 +9,7 @@ Semua parameter simulator dibaca dari sini, tanpa ubah kode [PRD K-01, A-02]. Sk
 | `batteries/*.json` | sel, kapasitas, massa, R_int, kurva OCV |
 | `control.json` | parameter INAV, failsafe, sensor |
 | `arena.json` | dinding, region, zona, red line, posisi awal payload |
-| `winch.json` | mesin penarik beanbag, unit terbang (massa, inersia), hook, carrier, gesekan kontak |
+| `winch.json` | tiga mesin penarik (pantry, ice cream maker, oven), unit terbang (massa, inersia), hook, carrier, gesekan kontak; penjelasan di `docs/mesin-penarik.md` |
 | `mission.json` | waktu, trip, skor, aturan unlock, pelepasan, jenis payload |
 
 ## Label sumber

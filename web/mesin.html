@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Halaman mesin penarik pantry, dari artifact "Penarik 12 payload" milik pemilik. -->
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penarik 12 payload</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#f1f1ef);--soft:light-dark(#54575c,#a9acb1);--line:light-dark(#c3c6ca,#383b40);--panel:light-dark(#f7f7f8,#1e2023);--a:light-dark(#d94300,#ff6a24);--b:light-dark(#1d5fa8,#5aa2ee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:500;line-height:1.1;margin:0;text-wrap:balance}h1{font-size:32px}h2{font-size:30px;margin-bottom:22px}h3{font-size:18px;margin-bottom:6px}p{margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:max(100vh,720px)}
+#view{position:relative;overflow:hidden}
+#view canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ov line{stroke:var(--soft);stroke-width:1}#ov circle{fill:var(--ink)}
+#labs span{position:absolute;pointer-events:none;font-size:13px;line-height:1.2;padding:4px 7px;background:var(--panel);border-radius:4px;white-space:nowrap}
+#dim{position:absolute;pointer-events:none;font-weight:600;font-size:15px;transform:translate(-50%,-50%);background:var(--ink);color:var(--bg);padding:2px 8px;border-radius:4px;white-space:nowrap}
+#bar{position:absolute;left:16px;right:16px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px}
+#msg{position:absolute;left:16px;top:16px;max-width:min(420px,80%);font-size:15px;background:var(--panel);padding:8px 12px;border-radius:6px}
+button{font:500 15px Geist,system-ui,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+aside{background:var(--panel);padding:18px 22px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:9px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr)}.seg button{border-radius:0;padding:0 4px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+label{display:grid;grid-template-columns:1fr auto;font-size:15px}label output{font-weight:600;font-variant-numeric:tabular-nums}
+label input{grid-column:1/-1;width:100%;height:22px;margin:0;accent-color:var(--a)}
+dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:15px;border-top:1px solid var(--line);padding-top:12px}dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}.bad{color:light-dark(#b3001b,#ff7d86)}
+section{padding:clamp(32px,5vw,64px) max(5vw,16px)}section>*{max-width:1240px;margin-inline:auto}
+#tinggi{background:light-dark(#111214,#0b0c0d);color:#f1f1ef}
+#stack{position:relative;height:150px;margin-top:10px}
+#stack div{position:absolute;height:34px;font-size:13px;line-height:34px;overflow:hidden;white-space:nowrap;text-align:center;color:#111;border-right:1px solid #111214}
+#stack i{position:absolute;top:0;bottom:22px;width:1px;background:#55585d}#stack b{position:absolute;bottom:0;font-size:13px;font-weight:500;transform:translateX(-50%)}
+#stack i.lim{background:#ff6a24;width:3px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:28px;margin:0 auto;padding:0;list-style:none}
+#bom{background:var(--panel)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:500;color:var(--soft)}td:first-child{font-weight:500}
+@media(max-width:900px){main{display:block;height:auto}#view{height:66vh;min-height:430px}}
+@media(max-width:600px){table{font-size:14px}h1{font-size:28px}#msg{font-size:14px}#bar button{padding:0 10px;font-size:14px}}
+#prog{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:15px}#prog i{height:10px;border-radius:5px;background:var(--line);overflow:hidden}#prog u{display:block;height:100%;width:0}
+#labs span.w{font-weight:600}
+#fly{border-block:1px solid var(--line);padding-block:12px;display:grid;gap:8px;font-size:15px}#fly p{color:var(--soft);line-height:1.4}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pad button{font-size:18px;padding:0}#fly dl{border:0;padding:0}
+nav{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);margin:-6px 0 6px}nav a{padding:10px 0 11px;color:var(--soft);text-decoration:none;font-size:15px;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}nav a[aria-current]{color:var(--ink);border-color:var(--a)}nav a:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+</style></head><body>
+<main>
+<div id="view"><svg id="ov" aria-hidden="true"></svg><div id="labs"></div><div id="dim"></div>
+<p id="msg" aria-live="polite">Memuat model 3D…</p>
+<div id="bar">
+<button id="vArena" aria-pressed="true">Arena</button><button id="vHub" aria-pressed="false">Ikuti drone</button><button id="vMesin" aria-pressed="false">Mesin</button><button id="vSpool" aria-pressed="false">Spool</button><button id="vTop">Atas</button><button id="vFront">Samping</button><button id="bLab" aria-pressed="true">Label</button><button id="bHouse" aria-pressed="true">Corong dan base</button><button id="bHw" aria-pressed="true">Servo dan hook</button><button id="bDrone" aria-pressed="true">Drone</button><button id="bCut" aria-pressed="false">Potongan</button><button id="bFrame" aria-pressed="false">Rangka transparan</button></div></div>
+<aside>
+<nav aria-label="Halaman"><a href="./index.html">Simulasi misi</a><a href="./mesin.html" aria-current="page">Mesin penarik</a></nav>
+<div><h1>Penarik 12 payload</h1><p style="color:var(--soft);margin-top:8px">Motor CW menarik 6 beanbag hijau. Motor CCW menarik 6 beanbag merah. Drone lalu mengaitnya dan terbang.</p></div>
+<div class="seg" role="group" aria-label="Arah motor"><button id="dF">Motor CW</button><button id="dS">Stop</button><button id="dR">Motor CCW</button></div>
+<div style="display:flex;gap:8px"><button id="run" style="flex:1">Jalankan misi</button><button id="back" style="flex:1">Ulang</button></div>
+<div id="prog"><span>Spool CW</span><i><u id="pA" style="background:var(--b)"></u></i><b id="tA"></b><span>Spool CCW</span><i><u id="pB" style="background:var(--a)"></u></i><b id="tB"></b></div>
+<div id="fly"><b>Unit terbang</b><p>Drone, corong, servo, dan hook menjadi satu. BASE, TOP BASE, dan mesin spool tetap di bawah.</p>
+<div class="two"><button id="fUp">Terbang</button><button id="fLand">Mendarat</button><button id="fDrop">Lepas payload</button><button id="fHook">Hook ke 0°</button></div>
+<div class="pad" role="group" aria-label="Geser drone"><button id="mL" aria-label="Geser kiri">←</button><button id="mU" aria-label="Geser menjauh">↑</button><button id="mD" aria-label="Geser mendekat">↓</button><button id="mR" aria-label="Geser kanan">→</button></div>
+<dl id="fd"></dl></div>
+<label>Urai rakitan <output id="oex"></output><input id="ex" type="range" min="0" max="100" value="0"></label>
+<label>Buka lapisan spool <output id="oopen"></output><input id="open" type="range" min="0" max="100" value="0"></label>
+<label>Sudut hook <output id="ohook"></output><input id="hook" type="range" min="-125" max="125" step="5" value="0"></label>
+<label>Putaran motor <output id="orpm"></output><input id="rpm" type="range" min="10" max="300" step="5" value="60"></label>
+<label>Massa payload dan slider <output id="omass"></output><input id="mass" type="range" min="20" max="600" step="10" value="150"></label>
+<label>Diameter inti spool <output id="ocore"></output><input id="core" type="range" min="28" max="34" value="30"></label>
+<label>Panjang gearbox motor <output id="oLg"></output><input id="Lg" type="range" min="15" max="30" value="23"></label>
+<dl id="res"></dl>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="copy">Salin ukuran untuk revisi</button><button id="reset">Reset ukuran</button></div>
+</aside></main>
+
+<section id="tinggi"><h2 id="hT"></h2><div id="stack"></div></section>
+
+<section><h2>Cara kerjanya</h2><ol class="steps">
+<li><h3>Satu poros, tanpa roda gigi</h3><p>Motor duduk di atas dan langsung memutar poros 8 mm. Dua spool ditumpuk pada poros itu, tepat di pusat 12 rail.</p></li>
+<li><h3>Kopling memilih spool</h3><p>HF0812 di spool biru menjepit poros saat CW. Yang di spool oranye menjepit saat CCW. Spool yang tidak terjepit tetap diam.</p></li>
+<li><h3>Enam alur untuk enam tali</h3><p>Spool tersusun dari 6 ring identik. Tiap tali punya alur sendiri dengan diameter inti sama, jadi keenam payload bergerak sama jauh dan tali tidak saling menindih.</p></li>
+<li><h3>Tiang mengarahkan tali</h3><p>Tali masuk lewat lubang yang sudah ada di BASE, lalu lubang pengarah di tiang mengantarnya rata ke alur spool.</p></li>
+<li><h3>Gigi searah menahan tali</h3><p>Pengait berpegas pada tiap spool mencegah tali mengendur saat spool lain bekerja. Angkat pengait untuk mengulur.</p></li></ol></section>
+
+<section id="carrier"><h2>Hook menghadap ke atas menarik pengait mendatar</h2><ol class="steps">
+<li><h3>Keranjang untuk beanbag terlipat</h3><p>Muat beanbag 120 × 24,5 × 60 mm, diselipkan ke bawah strip depan. Panjang keseluruhan 153 mm, di bawah batas booklet 200 mm. Beratnya sekitar 24 g, batasnya 250 g.</p></li>
+<li><h3>Oval 1 cm di atas hook</h3><p>Elips mendatar, dinding 2 mm, lubang 36 × 27,6 mm. Sisi bawahnya 83 mm dari lantai, sedangkan ujung hook 73 mm, jadi oval lewat di atas hook tanpa menyentuh.</p></li>
+<li><h3>Servo diam di 0°</h3><p>Hook selalu menghadap ke atas. Saat drone naik, hook masuk ke oval dari bawah dan langsung mengait. Servo baru berputar 125° ketika payload dilepas.</p></li>
+<li><h3>Ujung depan menahan beban</h3><p>Ketika drone naik, ujung depan oval jatuh ke lekuk hook. Lengkungnya membuat hook selalu kembali ke tengah. Ujung ini segaris dengan titik berat, jadi payload tidak miring ke samping.</p></li>
+<li><h3>Hook perlu bibir 5 mm</h3><p>Hook yang sekarang datar di sisi servo. Di simulasi, pengait merosot ke sana dan lepas. Bibir kuning menutup sisi itu.</p></li>
+<li><h3>Cetak berdiri, kiri dan kanan</h3><p>Tutup ujung menempel di meja cetak dan pengait di atas. Oval tumbuh dari rusuk miring di belakangnya, jadi tidak perlu support. Carrier hijau dan merah saling bercermin.</p></li></ol></section>
+
+<section id="cetak" style="background:var(--panel)"><h2>Cetak rebah, tumpuk, lalu baut</h2><ol class="steps">
+<li><h3>Cetak 12 ring yang sama</h3><p>Sekat menempel di meja cetak dan dudukan tali menghadap ke atas. Tidak ada bagian menggantung, jadi tidak perlu support. Pakai layer 0,2 mm: 4 layer untuk sekat, 5 layer untuk dudukan.</p></li>
+<li><h3>Cetak 2 pelat gigi</h3><p>Cetak rebah dengan lubang mur menghadap ke atas. Pelat CW dan CCW saling bercermin, jadi beri tanda.</p></li>
+<li><h3>Pasang tali sebelum ditumpuk</h3><p>Masukkan simpul ke kantong tiap ring dan keluarkan tali lewat celahnya. Ring di atasnya otomatis mengunci simpul itu.</p></li>
+<li><h3>Putar tiap ring 60°</h3><p>Enam lubang baut membuat ring bisa digeser 60° dari ring di bawahnya. Tiap tali jadi menghadap railnya sendiri. Panjang jalur keenam tali hanya berbeda sampai 3 mm, cukup disetel di ikatan slider.</p></li>
+<li><h3>Jepit dengan 3 baut M2</h3><p>Kepala baut rata di bawah dan mur tertanam di pelat gigi. Bila satu ring rusak, cukup cetak ulang ring itu.</p></li></ol></section>
+
+<section id="bom"><h2>Daftar komponen</h2><table><thead><tr><th>Komponen</th><th>Jml</th><th>Ukuran dan fungsi</th></tr></thead><tbody id="tb"></tbody></table></section>
+
+<section><h2>Yang perlu diperhatikan saat membuat</h2><ol class="steps">
+<li><h3>Mengulur tali untuk putaran berikutnya</h3><p>Angkat pengait, kendurkan baut M3 di pinggir spool dengan kunci L ujung bola, lalu tarik payload ke luar. Kencangkan lagi sebelum misi.</p></li>
+<li><h3>Matikan motor begitu slider mentok</h3><p>BASE menjadi penahan akhir. Motor akan macet saat keenam slider menempel, jadi putus arusnya dengan limit switch atau batas arus.</p></li>
+<li><h3>Tambah ganjal 2 mm di slider</h3><p>Dudukan slider sedikit lebih lebar dari carrier. Ganjal kuning merapatkannya ke rail, supaya payload hijau dan merah tidak bertabrakan saat mentok.</p></li>
+<li><h3>Pindahkan ikatan tali ke telinga slider</h3><p>Lubang tali slider yang sekarang tidak segaris dengan lubang BASE, sehingga tali menarik ke samping pada milimeter terakhir. Telinga kuning membuatnya lurus.</p></li>
+<li><h3>Samakan panjang enam tali</h3><p>Ikat semua tali saat slider berada di posisi luar. Selisih panjang membuat satu payload sampai lebih dulu dan menahan lima lainnya.</p></li>
+<li><h3>Arah pasang kopling</h3><p>HF0812 kedua spool dipasang terbalik satu sama lain. Uji dengan tangan sebelum dipres.</p></li>
+<li><h3>Poros harus baja keras</h3><p>Pakai poros berongga 8 mm dengan lubang 4 mm. Baut tanam M2,5 menekan bidang D motor dan harus rata di bawah bearing atas.</p></li>
+<li><h3>Servo di jendela corong</h3><p>Kuping servo menempel di bingkai jendela dan ujung dalamnya 51 mm dari pusat. Pelat atas mesin paling lebar 35 mm, jadi masih ada celah sekitar 16 mm.</p></li></ol></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="./mesin-sim.js"></script>
+<script>{
+const $=i=>document.getElementById(i),T=window.THREE,PI=Math.PI,rad=d=>d*PI/180;
+const DEF={core:30,Lg:23,rpm:60,mass:150,ex:0,hook:0,open:0},P={...DEF};
+const S={dir:0,run:!matchMedia('(prefers-reduced-motion:reduce)').matches,follow:false,note:'',view:'a',lab:true,cut:false,frame:false,house:true,hw:true,drone:true,sA:0,sB:0};
+// Ukuran tetap (mm). z=0 lantai arena, mesin duduk di z=5 (lantai BASE). Rail, lubang tali, slider, dan payload diambil dari ARENA V3.
+const D=45,ZF=5,ZB=10,ZA=26,SL=15.5,LP=1.8,LW=1,WL=.8,DR=20.5,ZT=42,ZM=47.5,RC=31,R0=685,R1=100,TR=R0-R1,MU=.35,DS=.5;
+const nf=(v,d=0)=>v.toLocaleString('id-ID',{maximumFractionDigits:d,minimumFractionDigits:d});
+function calc(){
+ const rho=P.core/2+.7,turn=TR/(2*PI*rho),v=P.rpm/60*2*PI*rho,top=ZM+P.Lg+31+3.3,F=P.mass/1000*9.81*MU;
+ const build=Math.sqrt((P.core/2)**2+TR*DS*DS/(LW*PI))-P.core/2;
+ return{rho,turn,v,top,tot:top-ZF,gap:121-top,F,tq:6*F*1.3*rho/1000/.0980665,t:TR/v,build,room:DR-P.core/2-build}}
+// Jalur tali: lubang BASE -> lubang pengarah di tiang -> alur spool. g=+1 kelompok CW, g=-1 kelompok CCW
+function path(g,j){
+ const{rho}=calc(),al=60*j,dg=x=>Math.asin(x)*180/PI,h=15-dg(5/77),pol=(r,a,z)=>[r*Math.cos(rad(a)),r*Math.sin(rad(a)),z];
+ const zl=(g>0?ZA:ZB)+WL+LW/2+j*LP,d=h+dg(rho/77),zh=g>0?13:12;
+ return{k:al+15*g,out:pol(100.1,al+g*(15-dg(5/100.1)),zh),hole:pol(77,al+g*h,zh),eye:pol(RC,al+g*(d-dg(rho/RC)),zl),drum:pol(rho,al+g*(d-90),zl),zl}}
+
+function texts(){
+ const k=calc();
+ for(const[i,u]of[['core','mm'],['Lg','mm'],['mass','g'],['rpm','rpm'],['ex','%'],['hook','°'],['open','%']]){$(i).value=P[i];$('o'+i).textContent=nf(P[i])+' '+u}
+ const r=[['Tinggi mesin',nf(k.tot,1)+' mm',k.tot>100],['Celah ke corong',nf(k.gap,1)+' mm',k.gap<3],['Waktu tarik',nf(k.t,1)+' detik'],['Kecepatan',nf(k.v)+' mm/s'],['Jarak tarik',nf(TR)+' mm, '+nf(k.turn,1)+' putaran'],['Tarikan tiap tali',nf(k.F,2)+' N'],['Torsi perlu',nf(k.tq,1)+' kg·cm'],['Sisa alur tali',nf(k.room,1)+' mm',k.room<1]];
+ $('res').innerHTML=r.map(([a,b,x])=>`<dt>${a}</dt><dd class="${x?'bad':''}">${b}</dd>`).join('');
+ $('hT').textContent=k.tot>100?`Tinggi mesin ${nf(k.tot,1)} mm, melebihi batas ${nf(k.tot-100,1)} mm`:`Tinggi mesin ${nf(k.tot,1)} mm, masih di dalam batas 100 mm`;
+ const M=Math.max(106,k.tot+4),pc=v=>v/M*100,z=ZM-ZF,L=[[0,3,'#aeb3b9','Alas'],[5,20.5,'#ff8a50','Spool CCW'],[21,36.5,'#6fb0f2','Spool CW'],[37,z,'#aeb3b9','Pelat'],[z,z+P.Lg,'#d4d7db','Gearbox'],[z+P.Lg,z+P.Lg+31,'#9da2a8','Motor'],[z+P.Lg+31,k.tot,'#e8c15a','Terminal']];
+ $('stack').style.height='100px';$('stack').innerHTML=[0,20,40,60,80].map(v=>`<i style="left:${pc(v)}%"></i><b style="left:${pc(v)}%;${v?'':'transform:none'}">${v}</b>`).join('')+`<i class="lim" style="left:${pc(100)}%"></i><b style="left:${pc(100)}%">100</b>`+L.map(([a,b,c,n])=>`<div title="${n}" style="top:18px;left:${pc(a)}%;width:${pc(b-a)}%;background:${c}">${pc(b-a)*$('stack').clientWidth/100>n.length*7.5?n:''}</div>`).join('');
+ $('tb').innerHTML=[['Motor JGA25-370','1',`Gearbox ${P.Lg} mm, dipasang terbalik di pelat atas dengan 2 baut M3 berjarak 17 mm`],['Poros baja keras berongga','1','Luar 8 mm, lubang 4 mm, panjang 39 mm'],['Ring alur, cetak 3D','12',`Luar ${2*DR} mm, inti ${P.core} mm, sekat 0,8 mm, dudukan tali 1 mm. Semua sama, 6 per spool`],['Pelat gigi searah, cetak 3D','2',`Luar ${D} mm, tebal 4,7 mm, 36 gigi. Satu arah CW, satu arah CCW`],['Baut M2 × 14 kepala tirus','6','3 per spool, menjepit tumpukan ring'],['Mur M2','6','Tertanam di pelat gigi'],['Selongsong kopling','2','Luar 16 mm, dalam 12 mm, panjang 15,5 mm. Aluminium atau baja, dikunci ke pelat gigi dengan baut tanam M3'],['Kopling HF0812','2','8 × 12 × 12 mm, satu di tiap selongsong, dipasang berlawanan'],['Bearing MR128ZZ','4','8 × 12 × 3,5 mm. Dua di selongsong, dua di rangka'],['Pengait berpegas','2','Tebal 4 mm, poros M2, pegas kecil. Menahan spool agar tidak mengulur'],['Rangka 6 tiang','1','Alas dan 6 tiang dicetak menyatu, tiap tiang punya 2 lubang pengarah tali'],['Pelat atas','1','Tebal 5,5 mm, dibaut ke 6 tiang dengan M3'],['Carrier payload, cetak 3D','12','6 kiri dan 6 kanan. Dinding 1,2 mm, pengait oval dinding 2 mm, bahan PETG'],['Hook servo, revisi','6','Bentuk lama ditambah bibir 5 mm di sisi servo'],['Selongsong pengarah tali','12','Kuningan atau PTFE, lubang 1 mm, mengurangi gesekan'],['Tali','12',`PE anyam ${nf(DS,1)} mm, minimal 0,9 m per tali termasuk lilitan sisa`],['Baut M3','3','Mengikat alas ke lengan BASE']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+ ui()}
+function ui(){
+ const a=S.sA>=TR,b=S.sB>=TR;
+ $('msg').textContent=S.note?S.note:fc?.air()?'Drone sedang terbang. Geser dengan tombol panah.':S.dir>0?'Motor CW: spool biru menarik 6 payload, spool oranye diam.':S.dir<0?'Motor CCW: spool oranye menarik 6 payload, spool biru diam.':a&&b?'Kedua belas payload sudah sampai di pusat.':a?'6 payload hijau sudah sampai. Tekan Terbang untuk mengaitnya.':b?'6 payload merah sudah sampai. Tekan Terbang untuk mengaitnya.':'Motor berhenti. Pengait menahan kedua spool.';
+ for(const[i,v]of[['dF',S.dir>0],['dS',!S.dir],['dR',S.dir<0],['bLab',S.lab],['bCut',S.cut],['bFrame',S.frame],['bHouse',S.house],['bHw',S.hw],['bDrone',S.drone],['vArena',S.view=='a'&&!S.follow],['vHub',S.view=='a'&&S.follow],['vMesin',S.view=='m'],['vSpool',S.view=='s']])$(i).setAttribute('aria-pressed',v);prog()}
+function prog(){for(const n of['A','B']){const v=S['s'+n]/TR*100;$('p'+n).style.width=v+'%';$('t'+n).textContent=nf(v)+'%'}}
+function stopAt(){S.dir=0;ui()} // satu kelompok sampai: motor berhenti
+let build=()=>{},setView=()=>{},look=()=>{},fc=null;
+if(T&&T.OrbitControls){try{
+ const box=$('view'),R=new T.WebGLRenderer({antialias:true,alpha:true});
+ R.setPixelRatio(Math.min(devicePixelRatio,2));R.localClippingEnabled=true;R.outputEncoding=T.sRGBEncoding;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;box.prepend(R.domElement);
+ const sc=new T.Scene(),cam=new T.PerspectiveCamera(32,1,10,9000);cam.up.set(0,0,1);
+ const oc=new T.OrbitControls(cam,R.domElement);oc.enableDamping=true;oc.minDistance=50;oc.maxDistance=5000;
+ sc.add(new T.HemisphereLight(0xffffff,0x8a8f98,.75));
+ const sun=new T.DirectionalLight(0xffffff,.75);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sc.add(sun);
+ const fill=new T.DirectionalLight(0xffffff,.3);fill.position.set(150,120,80);sc.add(fill);
+ const floor=new T.Mesh(new T.PlaneGeometry(4000,4000),new T.ShadowMaterial({opacity:.2}));floor.position.z=-.5;floor.receiveShadow=true;sc.add(floor);
+ const ringG=new T.RingGeometry(748,752,96),ring=new T.Mesh(ringG,new T.MeshBasicMaterial({color:0x8a8f98}));sc.add(ring);
+ const clip=new T.Plane(new T.Vector3(0,1,0),0);
+ const mat=(c,m=0,r=.6)=>new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),metalness:m,roughness:r,side:T.DoubleSide});
+ const M={frame:mat('#c4c9cf'),A:mat('#2a72bf'),B:mat('#f2561a'),A2:mat('#5f9fe0'),B2:mat('#ff8a55'),steel:mat('#a9aeb4',.35,.35),dark:mat('#5b6067',.3,.4),brg:mat('#e3e6e9',.35,.3),cl:mat('#58b98a',.1,.4),slv:mat('#d8c9a0',.2,.4),mark:mat('#17181a'),term:mat('#c98a1c',.3,.4),pawl:mat('#e2b23a',.1,.5),str:mat('#f3ecd8',0,.9),house:mat('#8f98a3')};
+ const O={rail:mat('#6f757d',.3,.4),box:mat('#6f9a44'),add:mat('#e2b23a',.1,.5),bagA:mat('#3f9a4e'),bagB:mat('#c4373a'),car:mat('#f1ede1'),prop:mat('#17181a',0,.5),servo:mat('#30343a',.1,.5),hook:mat('#9a6fd0'),frame:mat('#454a51',.2,.5),guard:mat('#2f8a57'),batt:mat('#dcdad0'),mount:mat('#8b9097'),leg:mat('#c9ccd1'),metal:mat('#b4b9bf',.35,.35),screw:mat('#24272b',.3,.4),pcb:mat('#1f3f6e'),elec:mat('#3a3d42',.2,.5),rubber:mat('#e0559b'),xt60:mat('#e3b62f'),bal:mat('#1b1c1f'),wire:mat('#c22f2f'),wire2:mat('#1b1c1f'),sA:mat('#2a72bf'),sB:mat('#f2561a'),strO:mat('#b9ad8c',0,.9)};
+ const eM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.35}),hM=new T.LineBasicMaterial({color:0x17181a,transparent:true,opacity:.3});
+ let root=null,parts={},rot={},anch=[],wound=[],pawls=[],layers=[],data=null,house=null;
+ const circ=(x,y,r)=>{const p=new T.Path();p.absarc(x,y,r,0,2*PI,true);return p};
+ const ext=(sh,h,z,m,e=true)=>{const g=new T.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false,curveSegments:40});g.translate(0,0,z);const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;if(e)o.add(new T.LineSegments(new T.EdgesGeometry(g,35),eM));return o};
+ const disc=(r,ri,h,z,m,holes=[],x=0,y=0)=>{const s=new T.Shape();s.absarc(0,0,r,0,2*PI);if(ri)s.holes.push(circ(0,0,ri));holes.forEach(q=>s.holes.push(circ(...q)));const o=ext(s,h,z,m);o.position.set(x,y,0);return o};
+ const ringN=(n,q,r,a0=0)=>Array.from({length:n},(_,i)=>[q*Math.cos(a0+i*2*PI/n),q*Math.sin(a0+i*2*PI/n),r]);
+ const V=a=>new T.Vector3(...a),Z1=new T.Vector3(0,0,1),Z0=new T.Vector3();
+ const place=(o,a,b)=>{const d=new T.Vector3().subVectors(b,a);o.position.copy(a);o.quaternion.setFromUnitVectors(Z1,d.clone().normalize());o.scale.set(1,1,d.length())};
+ const unit=r=>{const g=new T.CylinderGeometry(r,r,1,8);g.rotateX(PI/2);g.translate(0,0,.5);return g};
+ const seg=(a,b,r,m)=>{const o=new T.Mesh(unit(r),m);place(o,V(a),V(b));return o};
+ function mr128(z){const g=new T.Group();g.add(disc(6,5.3,3.5,z,M.brg),disc(4.7,4,3.5,z,M.brg),disc(5.3,4.7,2.6,z+.45,M.dark));return g}
+ function hf(z){const g=new T.Group();g.add(disc(6,5.2,12,z,M.cl));for(const[x,y]of ringN(10,4.6,0))g.add(disc(.55,0,10,z+1,M.steel,[],x,y));return g}
+ function ratchet(d,ro,ri){const s=new T.Shape(),n=36,p=2*PI/n;for(let i=0;i<n;i++){const a=i*p,q=[[ro-1.6,a],[ro,a+p*.96]];if(d<0)q.reverse().forEach(x=>x[1]=2*a+p-x[1]);q.forEach(([r,t],j)=>i||j?s.lineTo(r*Math.cos(t),r*Math.sin(t)):s.moveTo(r*Math.cos(t),r*Math.sin(t)))}s.closePath();s.holes.push(circ(0,0,ri));return s}
+ const mesh3=(faces,m,lm)=>{const p=[],l=[];for(const F of faces){if(F.t){p.push(...F.t);continue}if(F.k){for(const a of F.k)for(let i=0;i<a.length;i+=3)l.push(a[i],a[i+1],a[i+2],...[0,1,2].map(q=>a[(i+3)%a.length+q]));continue}const f=F.l||F,L=f.map(a=>{const o=[];for(let i=0;i<a.length;i+=3)o.push(new T.Vector3(a[i],a[i+1],a[i+2]));return o}),n=new T.Vector3(),c=L[0];
+   c.forEach((q,i)=>n.add(new T.Vector3().crossVectors(q,c[(i+1)%c.length])));n.normalize();const u=new T.Vector3().crossVectors(Math.abs(n.z)<.9?Z1:new T.Vector3(1,0,0),n).normalize(),w=new T.Vector3().crossVectors(n,u),to=q=>new T.Vector2(q.dot(u),q.dot(w)),all=L.flat();
+   const W=F.u?F.u.map(a=>{const o=[];for(let i=0;i<a.length;i+=2)o.push(new T.Vector2(a[i],a[i+1]));return o}):L.map(h=>h.map(to));for(const t of T.ShapeUtils.triangulateShape(W[0],W.slice(1)))for(const i of t)p.push(...all[i].toArray());
+   if(!F.n)for(const q of L)q.forEach((x,i)=>l.push(...x.toArray(),...q[(i+1)%q.length].toArray()))}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;const e=new T.BufferGeometry();e.setAttribute('position',new T.Float32BufferAttribute(l,3));o.add(new T.LineSegments(e,lm));return o};
+
+ // Servo + hook di 6 jendela corong, dan drone di atas corong (posisi dari ARENA V3)
+ const fly=new T.Group(),hw=new T.Group(),drone=new T.Group(),cone=new T.Group(),hooks=[],props=[],D0=SIM.DIM,FZ=D0.origin;sc.add(fly);fly.add(hw,drone,cone);drone.position.z=136-FZ;hw.position.z=cone.position.z=-FZ;fly.position.z=FZ;
+ // motor dan baling-baling 5 inci: bentuk pengganti, karena tidak ada di file arena
+ for(const x of[1,-1])for(const y of[1,-1]){const g=new T.Group();g.position.set(92*x,77*y,6);g.add(disc(14,3,17,0,O.metal),disc(4,0,24,0,O.screw));const b=new T.Group();b.position.z=21;for(let i=0;i<3;i++){const l=new T.Group(),m=new T.Mesh(new T.BoxGeometry(58,11,1.2),O.prop);m.position.x=34;m.rotation.x=.3;m.castShadow=true;l.rotation.z=i*2*PI/3;l.add(m);b.add(l)}const dm=new T.Mesh(new T.CircleGeometry(63,40),new T.MeshBasicMaterial({color:0x9aa0a8,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false}));dm.visible=false;b.add(dm);g.add(b);drone.add(g);props.push([b,x*y,dm])}
+ let SM=SIM.create();const swing=()=>hooks.forEach((o,i)=>o.rotation.z=rad(SM.hooks[i].b));
+ // Carrier payload. Koordinat slider kelompok CCW; kelompok CW memakai cerminannya
+ let carVol=0;
+ const slab=(sh,th,ex,ey,o)=>{const m=ext(sh,th,0,O.car),X=V(ex),Y=V(ey),B=new T.Matrix4().makeBasis(X,Y,new T.Vector3().crossVectors(X,Y));B.setPosition(...o);m.applyMatrix4(B);const g=m.geometry.attributes.position,a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();for(let i=0;i<g.count;i+=3)carVol+=a.fromBufferAttribute(g,i).dot(b.fromBufferAttribute(g,i+1).cross(c.fromBufferAttribute(g,i+2)))/6;return m};
+ const poly=(q,holes=[])=>{const s=new T.Shape(q.map(p=>new T.Vector2(...p)));for(const[x,y,r]of holes){const h=new T.Path();for(let i=0;i<6;i++)h[i?'lineTo':'moveTo'](x+r*Math.cos(i*PI/3),y+r*Math.sin(i*PI/3));h.closePath();s.holes.push(h)}return s};
+ const offset=(q,r,K)=>{const s=new K();q.forEach((p,i)=>{const a=q[(i+q.length-1)%q.length],b=q[(i+1)%q.length],n=(u,v)=>Math.atan2(-(v[0]-u[0]),v[1]-u[1]);let t0=n(a,p),t1=n(p,b);while(t1<t0)t1+=2*PI;for(let k=0;k<=8;k++){const t=t0+(t1-t0)*k/8;s[i+k?'lineTo':'moveTo'](p[0]+r*Math.cos(t),p[1]+r*Math.sin(t))}});s.closePath();return s};
+ function carrier(){const g=new T.Group(),[x0,x1,y0,y1,z0,z1]=D0.box,hz=D0.loopZ-D0.oval.h/2,xs=[34,62,90,118];
+  g.add(ext(poly([[x0,y1],[x0,-26],[22,-26],[30,y0],[x1,y0],[x1,y1]],xs.map(x=>[x,-15.9,9.5])),1.2,0,O.car));
+  g.add(slab(poly([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],xs.map(x=>[x,31,13])),1.2,[1,0,0],[0,0,1],[0,y1,0]),slab(poly([[30,z0],[x1,z0],[x1,z1],[30,z1]],xs.slice(1).map(x=>[x,31,13])),1.2,[1,0,0],[0,0,1],[0,y0+1.2,0]));
+  g.add(slab(poly([[y0,z0],[y1,z0],[y1,z1],[y0,z1]],[[-15.9,18,8],[-15.9,43,8]]),1.5,[0,1,0],[0,0,1],[x1-1.5,0,0]),slab(poly([[-26,z0],[y1,z0],[y1,hz],[-37,hz],[-37,hz-2],[-26,hz-13]],[[-14.5,17,8],[-14.5,40,8],[-14.5,63,8]]),1.5,[0,1,0],[0,0,1],[x0,0,0]));
+  for(const x of[56,112])for(const[y,w]of[[y1-1.9,1.4],[y0+1.9,1.4]]){const m=new T.Mesh(new T.BoxGeometry(18,w,1.2),O.car);m.position.set(x,y,z1-.6);g.add(m)}
+  // pengait elips mendatar memanjang ke depan, dinding 2 mm; hook masuk dari bawah
+  const ov=D0.oval,el=(d,K)=>{const s=new K();s.absellipse(ov.x,ov.y,ov.a+d,ov.b+d,0,2*PI,false,0);return s},rg=el(ov.wall,T.Shape);rg.holes.push(el(0,T.Path));g.add(ext(rg,ov.h,hz,O.car));
+  // penopang: strip di atas mulut keranjang dan satu rusuk miring ke ujung belakang elips
+  g.add(ext(poly([[24,y0],[47,y0],[47,y1],[24,y1]]),1.2,z1,O.car),slab(poly([[ov.x+ov.a,z1],[47,z1],[ov.x+ov.a+ov.wall,hz+ov.h],[ov.x+ov.a,hz+ov.h]]),3,[1,0,0],[0,0,1],[0,ov.y+1.5,0]));
+return g}
+ // Arena: 12 rail, slider, payload
+ const arena=new T.Group();sc.add(arena);const sleds=[],unitO=unit(.8);
+ for(const g of[1,-1])for(let j=0;j<6;j++){const q=new T.Group();q.rotation.z=rad(60*j+15*g);arena.add(q);const y=-13.4*g;
+  const rl=seg([90,y,12.5],[820,y,12.5],3.9,O.rail);rl.castShadow=true;q.add(rl);const eb=new T.Mesh(new T.BoxGeometry(25,25,25),O.rail);eb.position.set(817,y,12.5);eb.castShadow=true;q.add(eb);
+  const s=new T.Group();s.scale.y=-g;
+  // tambahan pada slider: ganjal 2 mm di sisi luar dan telinga tali yang segaris dengan lubang BASE
+  for(const[w,x,y,z]of[[[88,2,5],92.5,-31,5.5],[[4,5,14],2,4.3,9]]){const o=new T.Mesh(new T.BoxGeometry(...w),O.add);o.position.set(x,y,z);o.castShadow=true;o.add(new T.LineSegments(new T.EdgesGeometry(o.geometry),hM));s.add(o)}
+q.add(s);
+  const st=new T.Mesh(unitO,O.strO);arena.add(st);sleds.push({g,j,s,st,k:rad(60*j+15*g)})}
+ // 12 payload: beanbag terlipat di dalam carrier, tiap satu benda tegar milik sim.js
+ const pays=new T.Group(),CR=carrier();sc.add(pays);const items=SM.bodies.map(b=>{const o=new T.Group(),i=new T.Group(),bx=new T.Mesh(new T.BoxGeometry(120,24.5,60),b.g>0?O.bagA:O.bagB);bx.position.set(75,-15.9,31.2);bx.castShadow=true;bx.add(new T.LineSegments(new T.EdgesGeometry(bx.geometry),hM));i.add(bx,CR.clone());i.scale.y=b.s;i.position.set(-b.com[0],-b.com[1],-b.com[2]);o.add(i);pays.add(o);return o});
+ const pose=()=>{const a=S.view=='a',d=SM.d;if(a){fly.position.set(...d.p.map(v=>v*1000));fly.quaternion.set(...d.q)}else{fly.position.set(0,0,FZ);fly.quaternion.set(0,0,0,1)}SM.bodies.forEach((b,i)=>{if(!b.dyn)SM.place(b,R0-(b.g>0?S.sA:S.sB));items[i].position.set(...b.p.map(v=>v*1000));items[i].quaternion.set(...b.q)});swing()};
+ build=()=>{
+  if(root){sc.remove(root);root.traverse(o=>o.geometry&&o.geometry.dispose())}
+  root=new T.Group();sc.add(root);parts={};rot={sh:[],A:[],B:[]};wound=[];pawls=[];layers=[];
+  const k=calc(),G=(n,e)=>{const g=new T.Group();g.userData.e=e;root.add(g);return parts[n]=g},ci=P.core/2,fr=M.frame;
+  // Rangka: alas + 6 tiang di atas 6 lengan BASE
+  const b=G('base',0);
+  const star=(ri,ro,w,holes)=>{const s=new T.Shape();for(let i=0;i<6;i++){const a=i*PI/3,h=Math.asin(w/2/ro),h2=Math.min(PI/6-.02,Math.asin(w/2/ri));[[ri,-h2],[ro,-h],[ro,h],[ri,h2]].forEach(([r,t],j)=>i||j?s.lineTo(r*Math.cos(a+t),r*Math.sin(a+t)):s.moveTo(r*Math.cos(a+t),r*Math.sin(a+t)))}s.closePath();holes.forEach(q=>s.holes.push(circ(...q)));return s};
+  const sc3=ringN(3,44,1.6);b.add(ext(star(25,50,13,sc3),1,5,fr),ext(star(25,50,13,[[0,0,6],...sc3]),2,6,fr),disc(8.5,6,1.5,8,fr));sc3.forEach(([x,y])=>b.add(disc(2.8,0,2,8,M.dark,[],x,y)));
+  for(let i=0;i<6;i++){const o=new T.Mesh(new T.BoxGeometry(5,12,ZT-8),fr);o.position.set(RC,0,(ZT+8)/2);o.castShadow=true;o.add(new T.LineSegments(new T.EdgesGeometry(o.geometry),eM));const q=new T.Group();q.rotation.z=i*PI/3;q.add(o);b.add(q)}
+  G('b1',.35).add(mr128(6));
+  // Spool
+  for(const[n,g,z0,e]of[['B',-1,ZB,.8],['A',1,ZA,2]]){const mt=M[n],c=G('c'+n,e),s=G('s'+n,e+.65),q=new T.Group(),h=new T.Group();
+   const up=g>0;q.add(disc(8,6,SL,z0,M.slv),up?hf(z0):hf(z0+3.5),mr128(up?z0+12:z0));c.add(q);rot[n].push(q);
+   // Spool berlapis: 6 ring identik (sekat + dudukan tali, dicetak rebah) dan 1 pelat gigi, dijepit 3 baut M2 kepala tirus
+   const sr=(8.1+ci)/2,pk=ci-2.9,h6=ringN(6,sr,1.1,PI/6),lay=(k)=>{const l=new T.Group();l.userData.k=k;h.add(l);layers.push(l);return l},b3=[30,150,270].map(rad);
+   const hub=()=>{const s=new T.Shape(),a1=Math.asin(.4/ci),bb=Math.asin(.4/1.3);s.absarc(0,0,ci,a1,2*PI-a1,false);s.lineTo(pk+1.3*Math.cos(bb),-.4);s.absarc(pk,0,1.3,-bb,-2*PI+bb,true);s.closePath();s.holes.push(circ(0,0,8.1));h6.forEach(q=>s.holes.push(circ(...q)));return s};
+   for(let j=0;j<6;j++){const l=lay(j),m2=j%2?M[n+'2']:mt,r=new T.Group();r.rotation.z=rad(60*j);r.add(disc(DR,8.1,WL,z0+j*LP,m2,[...h6.map(([x,y])=>[x,y,1.9]),[pk,0,1.3]]),ext(hub(),LW,z0+j*LP+WL,m2));
+    const kn=new T.Mesh(new T.SphereGeometry(.85,12,10),M.str);kn.position.set(pk,0,z0+j*LP+.95);r.add(kn,seg([pk,0,z0+j*LP+WL+.5],[ci,0,z0+j*LP+WL+.5],.25,M.str));l.add(r);
+    const w=new T.Mesh(new T.CylinderGeometry(1,1,LW-.1,48,1,true),M.str),wt=new T.Mesh(new T.RingGeometry(.93,1,48),M.str);wt.rotation.x=-PI/2;wt.position.y=LW/2-.05;w.add(wt);w.rotation.x=PI/2;w.position.z=z0+WL+LW/2+j*LP;l.add(w);wound.push([w,n])}
+   const top=lay(6.6),zp=z0+6*LP,hx=(x,y)=>{const p=new T.Path();for(let i=0;i<6;i++){const t=i*PI/3;p[i?'lineTo':'moveTo'](x+2.35*Math.cos(t),y+2.35*Math.sin(t))}p.closePath();return p},r1=ratchet(g,D/2,8.1),r2=ratchet(g,D/2,8.1);
+   b3.forEach(t=>{r1.holes.push(circ(sr*Math.cos(t),sr*Math.sin(t),1.1));r2.holes.push(hx(sr*Math.cos(t),sr*Math.sin(t)))});top.add(ext(r1,1.6,zp,mt),ext(r2,3.1,zp+1.6,mt));
+   const gs=new T.Mesh(new T.CylinderGeometry(1.5,1.5,D/2-8,14),M.mark);gs.rotation.z=PI/2;gs.position.set((D/2+7)/2-.4,0,z0+13.2);top.add(gs);
+   const mk=new T.Mesh(new T.BoxGeometry(5,2,.2),M.str);mk.position.set(18.5,0,z0+SL+.05);top.add(mk);
+   const bl=lay(-9),nl=lay(9.2);b3.forEach(t=>{const x=sr*Math.cos(t),y=sr*Math.sin(t),c=new T.Mesh(new T.CylinderGeometry(1,1.9,1.1,18),M.steel);c.rotation.x=PI/2;c.position.set(x,y,z0+.6);bl.add(c,disc(1,0,13.9,z0+.1,M.steel,[],x,y));const ns=new T.Shape(hx(0,0).getPoints().map(v=>v.multiplyScalar(.95)));ns.holes.push(circ(0,0,1));const o=ext(ns,1.6,zp+1.6,M.steel);o.position.set(x,y,0);nl.add(o)});
+   s.add(h);rot[n].push(h);
+   // pengait: menahan arah mengulur. Poros di tiang, ujung di gigi
+   const pv=rad(g*60),tp=rad(g*60-g*38),pg=new T.Group(),a=[26.8*Math.cos(pv),26.8*Math.sin(pv)],t=[(D/2-1.4)*Math.cos(tp),(D/2-1.4)*Math.sin(tp)],dx=t[0]-a[0],dy=t[1]-a[1],L=Math.hypot(dx,dy),sh=new T.Shape();
+   sh.moveTo(0,2.2);sh.absarc(0,0,2.2,PI/2,1.5*PI);sh.lineTo(L*.8,-1.4);sh.lineTo(L,g>0?-.3:-.3);sh.lineTo(L,.3);sh.lineTo(L*.8,1.4);sh.closePath();sh.holes.push(circ(0,0,1));pg.add(ext(sh,3.6,z0+11.4,M.pawl),disc(1,0,5,z0+10.7,M.steel));pg.position.set(a[0],a[1],0);const a0=Math.atan2(dy,dx);pg.rotation.z=a0;pg.name='pawl';s.add(pg);pawls.push([pg,a0,n,g])}
+  // Poros, pelat atas, motor
+  const sh=G('shaft',3.5),q=new T.Group();q.add(disc(4,2,ZM-2.6-6,6,M.steel));const gr=new T.Mesh(new T.CylinderGeometry(1.25,1.25,2,12),M.mark);gr.rotation.z=PI/2;gr.position.set(3,0,43.7);q.add(gr);sh.add(q);rot.sh.push(q);
+  const mh=[[8.5,0,1.6],[-8.5,0,1.6]],sp=ringN(6,RC,1.6),tp=G('top',4.3);
+  tp.add(ext(star(26,35,13,[[0,0,6],...mh,...sp]),3.5,ZT,fr),ext(star(26,35,13,[[0,0,4],...mh,...sp]),2,ZT+3.5,fr),mr128(ZT));sp.forEach(([x,y])=>tp.add(disc(2.8,0,1.8,ZM,M.dark,[],x,y)));
+  const mo=G('motor',5.1),z1=ZM+P.Lg;mo.add(disc(12.4,0,P.Lg,ZM,M.brg),disc(12.2,0,29.5,z1,M.dark),disc(5,0,1.5,z1+29.5,M.brg),disc(3.5,0,2.4,ZM-2.4,M.brg));
+  [-9,9].forEach(x=>{const o=new T.Mesh(new T.BoxGeometry(2.4,.6,5),M.term);o.position.set(x,0,z1+31.8);mo.add(o)});
+  {const s=new T.Shape(),c=Math.acos(.75);s.absarc(0,0,2,c,2*PI-c);s.closePath();const g=new T.Group();g.add(ext(s,9.7,ZM-12.1,M.steel));mo.add(g);rot.sh.push(g)}
+  // Tali di dalam mesin
+  const st=G('str',0);for(const g of[1,-1])for(let j=0;j<6;j++){const p=path(g,j);st.add(seg(p.out,p.hole,.4,M.str),seg(p.hole,p.eye,.4,M.str),seg(p.eye,p.drum,.4,M.str));const u=new T.Vector3(Math.cos(rad(60*j)),Math.sin(rad(60*j)),0).multiplyScalar(3.1),e=V(p.eye);const ey=new T.Mesh(unit(1.5),M.term);place(ey,e.clone().sub(u),e.clone().add(u));b.add(ey)}
+  // Garis ukuran
+  const lx=58,pt=[[lx,0,ZF],[lx,0,k.top],[lx-4,0,ZF],[lx+4,0,ZF],[lx-4,0,k.top],[lx+4,0,k.top]].map(V),dl=new T.LineSegments(new T.BufferGeometry().setFromPoints(pt),new T.LineBasicMaterial({color:S.dark?0xf1f1ef:0x111214}));dl.name='dim';root.add(dl);
+  $('dim').textContent=nf(k.tot,1)+' mm';$('dim').v=new T.Vector3(lx,0,k.top*.72);
+  const e1=path(1,5).eye,e2=path(-1,5).eye;
+  anch=[['m','Motor JGA25-370','motor',[0,-12,ZM+P.Lg+12]],['m','Pelat atas','top',[-26,-8,ZM]],['m','Spool CW, 6 tali','sA',[-14,-17.6,ZA+13]],['m','Spool CCW, 6 tali','sB',[-14,-17.6,ZB+13]],['m','Lubang pengarah tali','base',e1],['m','Pengait spool CW','sA',[26.8*Math.cos(rad(60)),26.8*Math.sin(rad(60)),ZA+14]],['m','Rangka 6 tiang','base',[50,0,7]],['x','Kopling HF0812 CW','cA',[0,-6,ZA+6]],['x','Kopling HF0812 CCW','cB',[0,-6,ZB+9]],['x','Bearing MR128ZZ','b1',[0,-6,8]],['x','Poros 8 mm','shaft',[0,-4,30]],['s','Ring alur, 6 buah sama','sA',[-17.5,-10.5,ZA+2*LP+.4],0,2],['s','Pelat gigi searah','sA',[-19,-11.5,ZA+13],0,6.6],['s','Mur M2 tertanam','sA',[(8.1+ci)/2*Math.cos(rad(150)),(8.1+ci)/2*.5,ZA+13.6],0,9.2],['s','Baut M2 × 14 kepala tirus','sA',[(8.1+ci)/2*Math.cos(rad(150)),(8.1+ci)/2*.5,ZA+4],0,-9],['s','Kantong simpul tali','sA',[(ci-2.9)*.5,-(ci-2.9)*.866,ZA+5*LP+1.8],0,5],['s','Selongsong dan kopling','cA',[0,-8,ZA+7],0,-7.5],['a','Mesin penarik','motor',[0,0,110]],['a','Unit terbang','',[60,0,238],'drone'],['a','Hook dan servo','',[-88*Math.cos(rad(30)),-88*Math.sin(rad(30)),43],'hw'],['a','6 beanbag hijau, spool CW','',null,1],['a','6 beanbag merah, spool CCW','',null,-1]].map(([v,t,p,q,g,k])=>({v,t,p,g,k,q:q&&V(q)}));
+  $('labs').innerHTML=anch.map(l=>`<span>${l.t}</span>`).join('');$('ov').innerHTML=anch.map(()=>'<line/><circle r="2.5"/>').join('');
+  move();look()};
+ let SW=950;sc.add(sun.target);const light=()=>{const c=S.view=='a'&&S.follow?fly.position:Z0;sun.target.position.set(c.x,c.y,0);sun.position.set(-.35,-.55,1).multiplyScalar(SW*2.4).add(sun.target.position)};
+ look=()=>{
+  if(!root)return;swing();move();const c=S.cut?[clip]:[];for(const m of Object.values(M))m.clippingPlanes=c;eM.clippingPlanes=hM.clippingPlanes=c;
+  M.frame.transparent=S.frame;M.frame.opacity=S.frame?.3:1;M.frame.depthWrite=!S.frame;M.frame.needsUpdate=true;
+  const tr=S.view=='m'&&!S.cut;M.house.transparent=tr;M.house.opacity=tr?.16:1;M.house.depthWrite=!tr;M.house.needsUpdate=true;
+  for(const[n,g]of Object.entries(parts))g.visible=S.view!='s'||n=='sA'||n=='cA';
+  if(house){house.visible=S.house&&!P.ex&&S.view!='s';house.children.forEach(o=>o.castShadow=!tr);cone.visible=house.visible;cone.children.forEach(o=>o.castShadow=!tr)}
+  hw.visible=S.hw&&S.view!='s'&&!P.ex&&!(S.view=='m'&&S.cut);drone.visible=S.drone&&!P.ex&&S.view=='a';arena.visible=S.view!='s'&&!P.ex&&!(S.view=='m'&&S.cut);sleds.forEach(o=>o.s.visible=S.view=='a');pays.visible=S.view=='a'&&!P.ex;pose();ring.visible=S.view=='a';parts.str.visible=!P.ex&&S.view!='s';floor.visible=S.view!='s';root.traverse(o=>{if(o.name==='pawl')o.visible=S.view!='s';if(o.name==='dim')o.visible=!P.ex&&S.view=='m'});
+  $('ov').style.display=S.lab?'':'none';$('labs').hidden=!S.lab;$('dim').style.display=P.ex||S.view!='m'?'none':'';
+  const w=S.view=='a'?S.follow?420:950:130;SW=w;Object.assign(sun.shadow.camera,{left:-w,right:w,top:w,bottom:-w,near:1,far:w*6});light();sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=w>400?1.2:.3;sun.shadow.bias=-.0006};
+ setView=v=>{const e=P.ex/100,asp=box.clientWidth/box.clientHeight,ar=S.view=='a',tz=ar?0:P.ex?50+e*80:50,d=(ar?2350:320+e*330)*Math.max(1,(ar?1.45:1.1)/asp),u={iso:ar?[-.25,-.8,.62]:[-.3,-.85,.4],hub:[-.45,-.8,.42],top:[0,-.001,1],front:[0,-1,.03]}[v],hub=v=='hub';if(S.view=='s'){const q=P.open/100,f=v=='iso'?[-.45,-.8,.34]:u;oc.target.set(0,0,ZA+7-q*4);cam.position.set(...f).normalize().multiplyScalar((125+q*175)*Math.max(1,1.15/asp)).add(oc.target);oc.update();return}oc.target.set(0,ar&&!hub?-20:0,hub?85:tz);if(hub)oc.target.add(new T.Vector3(fly.position.x,fly.position.y,(fly.position.z-FZ)*.8));cam.position.set(...u).normalize().multiplyScalar(hub?900*Math.max(1,1.3/asp):d).add(oc.target);oc.update()};
+ const size=()=>{const w=box.clientWidth,h=box.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};
+ const ro=new ResizeObserver(size);ro.observe(box);size();
+ let q=0;
+ function move(){const k=calc(),aA=S.view=='s'?0:S.sA/k.rho,aB=S.sB/k.rho;
+  rot.sh.forEach(o=>o.rotation.z=-q);rot.A.forEach(o=>o.rotation.z=-aA);rot.B.forEach(o=>o.rotation.z=aB);
+  const p=2*PI/36;pawls.forEach(([o,a0,n,g])=>{const f=((n=='A'?aA:aB)/p)%1;o.rotation.z=a0+g*-.075*f});
+  wound.forEach(([w,n])=>{const s=S['s'+n],r=Math.sqrt((P.core/2)**2+(s+60)*DS*DS/(LW*PI));w.scale.set(r,1,r)});
+  for(const o of sleds){const s=o.g>0?S.sA:S.sB,r=R0-s;o.s.position.x=r;const y=-5*o.g,c=Math.cos(o.k),n=Math.sin(o.k);place(o.st,new T.Vector3(r*c-y*n,r*n+y*c,o.g>0?13:12),V(path(o.g,o.j).out))}}
+ function step(dt){if(!S.dir)return;const k=calc(),n=S.dir>0?'sA':'sB';let ds=k.v*dt,end=false;if(S[n]+ds>=TR){ds=TR-S[n];end=true}S[n]+=ds;q+=S.dir*ds/k.rho;move();prog();if(end)stopAt()}
+ const v=new T.Vector3(),proj=(p,z)=>{v.copy(p);v.z+=z;v.project(cam);return[(v.x+1)/2*box.clientWidth,(1-v.y)/2*box.clientHeight]};
+ const U=34;
+ const labels=()=>{const W=box.clientWidth,Hh=box.clientHeight,xy=proj($('dim').v,0);$('dim').style.left=Math.min(W-40,xy[0])+'px';$('dim').style.top=xy[1]+'px';if(!S.lab)return;
+  const sp=$('labs').children,ln=$('ov').querySelectorAll('line'),ci=$('ov').querySelectorAll('circle'),small=W<560,it=[];
+  anch.forEach((l,i)=>{const on=l.v==S.view&&!(typeof l.g=='string'&&!S[l.g])&&!(small&&P.ex==0&&l.v=='m'&&i>3)||l.v=='x'&&S.view=='m'&&(P.ex>30||S.cut);sp[i].style.display=ln[i].style.display=ci[i].style.display=on?'':'none';if(!on)return;
+   let p=l.q;if(+l.g)p=items[SM.bodies.findIndex(b=>b.g==l.g&&b.j==(l.g>0?3:0))].position;else if(typeof l.g=='string')p=l.q.clone().setZ(l.q.z-FZ).applyMatrix4(fly.matrixWorld);const[x,y]=proj(p,(parts[l.p]?.userData.e||0)*P.ex/100*U+(l.k||0)*P.open/20);it.push({i,x,y})});
+  it.sort((a,b)=>a.x-b.x);const h=Math.ceil(it.length/2);[it.slice(0,h),it.slice(h)].forEach((g,right)=>{g.sort((a,b)=>a.y-b.y);let y=$('msg').offsetTop+$('msg').offsetHeight+18;const bot=Hh-($('bar').offsetHeight+34);g.forEach((o,n)=>{const e=sp[o.i],w=e.offsetWidth,x=right?W-w-14:14;let yy=Math.max(y,Math.min(o.y,bot-(g.length-1-n)*30));if(right&&!P.ex&&S.view=='m'&&Math.abs(yy-xy[1])<28&&x<xy[0]+40)yy=xy[1]+28;y=yy+30;e.style.left=x+'px';e.style.top=yy-12+'px';const L=ln[o.i];L.setAttribute('x1',right?x:x+w);L.setAttribute('y1',yy);L.setAttribute('x2',o.x);L.setAttribute('y2',o.y);ci[o.i].setAttribute('cx',o.x);ci[o.i].setAttribute('cy',o.y)})})};
+ // Naskah misi: tiap langkah punya aksi awal dan syarat selesai
+ let mis=null,mt=0,G0=1,relT=0;const hub=g=>S[g>0?'sA':'sB']>=TR,free=g=>hub(g)&&!SM.bodies.some(b=>b.g===g&&b.dyn),say=t=>{S.note=t;ui()},to=(x,y,z)=>{SM.goal=[x,y,z==null?SM.goal[2]:z]};
+ const hookTo=a=>{SM.setHooks(a);P.hook=a;texts()};
+ const lift=g=>{if(g){G0=g;SM.wake(g)}SM.takeoff(330)},ready=()=>free(1)?1:free(-1)?-1:0;
+ const leg=(g,name,last)=>[[`Motor ${g>0?'CW':'CCW'} menarik 6 beanbag ${name}. Oval meluncur 1 cm di atas hook.`,()=>{hookTo(D0.up);S.dir=g},()=>hub(g)&&mt>1],['Unit terbang naik. Hook masuk ke oval dari bawah dan menarik payload.',()=>lift(g),()=>mt>4],['Drone bergeser. Payload tertinggal karena inersia, lalu berayun.',()=>to(.25,0),()=>mt>1.5],['Arah dibalik. Ayunan berubah mengikuti percepatan drone.',()=>to(-.2,0),()=>mt>1.8],['Hover. Ayunan mengecil karena gesekan di hook.',()=>to(0,0),()=>mt>3.5],
+  ...last?[]:[['Payload dibawa keluar dari zona ambil.',()=>to(1.15,-.3,.5),()=>mt>4.6],['Turun ke ketinggian lepas.',()=>to(1.15,-.3,.31),()=>mt>2.2],['Hook diputar ke bawah. Pengait merosot dari ujung hook dan payload jatuh.',()=>hookTo(D0.open*g),()=>mt>1.4],['Drone kembali ke atas TOP BASE.',()=>{to(1.15,-.3,.47);hookTo(D0.up)},()=>mt>1],['Drone kembali ke atas TOP BASE.',()=>to(0,0,.47),()=>mt>4.6],['Corong turun menutup TOP BASE.',()=>to(0,0,FZ/1000),()=>SM.mode==='dock'||mt>7]]];
+ const mission=()=>{mis=[...leg(1,'hijau',false),...leg(-1,'merah',true)];mt=0;S.run=true;mis[0][1]();say(mis[0][0])};
+ const abort=()=>{if(mis){mis=null;S.dir=0}S.run=false;S.note=''};
+ const clear=()=>{SM=SIM.create();mis=null;relT=0;P.hook=D0.up;S.note='';pose()};
+ const fd=()=>{const on=SM.bodies.filter(b=>b.on),R=on.map(b=>Math.acos(Math.max(-1,Math.min(1,-SIM.mat(b.q)[6])))*180/PI);$('fd').innerHTML=[['Payload tercantol',on.length+' dari 6'],['Gaya dorong',nf(SM.thrust,1)+' N'],['Kemiringan drone',nf(SM.tilt,1)+'°'],['Ayunan terbesar',(on.length&&SM.mode==='air'?nf(Math.max(...R)):'0')+'°']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')};
+ let fT=0;const L0=new T.Vector3(0,0,FZ);
+ function fstep(dt){
+  if(mis){mt+=dt;if(mis[0][2]()){mis.shift();mt=0;if(mis.length){say(mis[0][0]);mis[0][1]()}else{mis=null;S.run=false;say('Hover dengan 6 payload merah. Geser drone dengan tombol panah.')}}}
+  if(relT&&(relT-=dt)<=0){relT=0;hookTo(D0.up)}
+  SM.step(dt);pose();const air=SM.mode==='air';for(const[b,d,m]of props){b.rotation.z+=air?d*dt*55:0;m.visible=air}
+  const f=fly.position;if(S.view=='a'&&S.follow){const e=f.clone().sub(L0);cam.position.add(e);oc.target.add(e);light()}L0.copy(f);
+  if((fT+=dt)>.15){fT=0;fd()}}
+ fc={air:()=>SM.mode==='air',mission,clear,abort,hook(){abort();hookTo(D0.up);say('Hook kembali ke 0°, menghadap ke atas.')},
+  up(){abort();if(SM.mode!=='dock')return;if(Math.abs(SM.hooks[0].goal)>20)return say('Kembalikan hook ke 0° dulu supaya bisa mengait.');const g=ready();lift(g);say(g?'Naik. Hook masuk ke oval dan menarik 6 payload.':'Naik tanpa payload. Geser dengan tombol panah.')},
+  drop(){abort();if(!SM.hooked())return say('Tidak ada payload yang tercantol.');hookTo(D0.open*G0);relT=1.4;say('Hook dibuka, payload dilepas.')},
+  land(){abort();if(SM.mode==='dock')return;if(SM.hooked())return say('Lepas payload dulu sebelum mendarat.');hookTo(D0.up);to(0,0,.47);const w=()=>{if(SM.mode!=='air'||mis)return;if(Math.hypot(SM.d.p[0],SM.d.p[1])<.01){to(0,0,FZ/1000)}else setTimeout(w,200)};w();say('Kembali ke TOP BASE dan mendarat.')},
+  nudge(x,y){if(SM.mode!=='air')return say('Drone belum terbang. Tekan Terbang dulu.');abort();if(SM.goal[2]<.3)return;const a=SM.goal[0]+x,b=SM.goal[1]+y,h=Math.hypot(a,b),k=h>1.4?1.4/h:1;to(a*k,b*k);ui()},set(a){abort();SM.setHooks(a)},
+  pull(d){if(!d)return true;if(SM.mode!=='dock'){say('Daratkan drone dulu, supaya oval meluncur di atas hook.');return false}if(free(-d)){say('Ambil dulu 6 payload yang sudah di pusat. Pengait hijau dan merah memakai tempat yang sama.');return false}hookTo(D0.up);return true}};
+ let last=performance.now();
+ const loop=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;step(dt);fstep(dt);for(const g of Object.values(parts))g.position.z=g.userData.e*P.ex/100*U;const op=S.view=='s'?P.open/100*5:0;for(const l of layers)l.position.z=l.userData.k*op;if(op)parts.cA.position.z=-op*7.5;oc.update();R.render(sc,cam);labels();requestAnimationFrame(loop)};
+ const theme=()=>{const d=getComputedStyle(document.body).color.match(/[\d.]+/g);S.dark=+d[0]>128;build()};
+ const mo=new MutationObserver(theme);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);theme();setView('iso');requestAnimationFrame(loop);if(S.run)mission();
+ fetch('./models/arena-v3.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{house=new T.Group();for(const n of['base','top'])house.add(mesh3(d[n],M.house,hM));cone.add(mesh3(d.cor,M.house,hM));sc.add(house);for(const o of sleds)o.s.add(mesh3(d.sled,o.g>0?O.sA:O.sB,hM));look()}).catch(e=>console.error('arena',e));
+ fetch('./models/rakit-v3.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(d=>{
+  const sv=mesh3(d.servo,O.servo,hM),hk=mesh3(d.hook,O.hook,hM);
+  for(let i=0;i<6;i++){const a=rad(30+60*i),q=new T.Group(),c=Math.cos(a),n=Math.sin(a);q.matrixAutoUpdate=false;q.matrix.set(0,-n,c,69.3*c,0,c,n,69.3*n,-1,0,0,42.9,0,0,0,1);const h=hk.clone(),lip=new T.Mesh(new T.BoxGeometry(6.8,7.6,2.4),O.add);lip.position.set(-12.6,0,11.6);lip.castShadow=true;h.add(lip);q.add(sv.clone(),h);hooks.push(h);hw.add(q)}
+  // drone: tiap kelompok part punya warna sendiri; guard dicerminkan ke 4 sudut, kaki diputar tiap 90 derajat
+  for(const[n,f]of Object.entries(d.drone)){const o=mesh3(f,O[n]||O.mount,hM);if(n=='guard')for(const x of[1,-1])for(const y of[1,-1]){const c=o.clone();c.scale.set(x,y,1);drone.add(c)}else if(n=='leg')for(let i=0;i<4;i++){const c=o.clone();c.rotation.z=i*PI/2;drone.add(c)}else drone.add(o)}
+  swing();look()}).catch(e=>console.error('rakit',e));
+ window.__dbg={get SM(){return SM},fstep,items,fly,fc,get carVol(){return carVol},hw,drone,hooks,step,S,P,calc,path,get rot(){return rot},get house(){return house},get root(){return root},get parts(){return parts},sleds};
+}catch(e){console.error(e);build=()=>{};T.failed=1}}
+const fail=!T||!T.OrbitControls||T.failed;
+const upd=()=>{texts();build();if(fail)$('msg').textContent='Tampilan 3D gagal dimuat. Periksa koneksi atau aktifkan WebGL di browser.'};
+
+for(const i of['core','Lg','mass'])$(i).addEventListener('input',e=>{P[i]=+e.target.value;save();upd()});
+$('rpm').addEventListener('input',e=>{P.rpm=+e.target.value;save();texts()});
+$('hook').addEventListener('input',e=>{P.hook=+e.target.value;fc?.set(P.hook);texts()});
+for(const[i,n]of[['fHook','hook'],['fUp','up'],['fDrop','drop'],['fLand','land']])$(i).onclick=()=>fc?.[n]();
+const mv={mL:[-.12,0],mR:[.12,0],mU:[0,.12],mD:[0,-.12]};for(const i in mv){let t;const f=()=>fc?.nudge(...mv[i]),x=()=>clearInterval(t);$(i).onpointerdown=()=>{f();x();t=setInterval(f,260)};$(i).onpointerup=$(i).onpointerleave=$(i).onpointercancel=x;$(i).onclick=e=>{if(!e.detail)f()}}
+addEventListener('keydown',e=>{const m={ArrowLeft:'mL',ArrowRight:'mR',ArrowUp:'mU',ArrowDown:'mD'}[e.key];if(!m||/INPUT/.test(document.activeElement?.tagName)||S.view!='a')return;e.preventDefault();fc?.nudge(...mv[m])});
+$('ex').addEventListener('input',e=>{P.ex=+e.target.value;P.open=0;S.view='m';texts();look();setView('iso')});
+const go=d=>{fc?.abort();S.run=false;if(fc&&!fc.pull(d))return;S.dir=d&&S[d>0?'sA':'sB']>=TR?0:d;save();ui()};
+$('dF').onclick=()=>go(1);$('dS').onclick=()=>go(0);$('dR').onclick=()=>go(-1);
+const zero=()=>{S.sA=S.sB=0;S.dir=0;S.run=false};
+$('run').onclick=()=>{zero();fc?.clear();P.ex=0;if(S.view!='a')$('vHub').onclick();texts();build();fc?.mission()};$('back').onclick=()=>{zero();fc?.clear();texts();build()};
+for(const[i,n]of[['bLab','lab'],['bCut','cut'],['bFrame','frame'],['bHouse','house'],['bHw','hw'],['bDrone','drone']])$(i).onclick=()=>{S[n]=!S[n];ui();look()};
+$('vArena').onclick=()=>{S.view='a';S.follow=false;P.ex=0;P.open=0;texts();look();setView('iso')};$('vHub').onclick=()=>{S.view='a';S.follow=true;P.ex=0;P.open=0;texts();look();setView('hub')};$('vMesin').onclick=()=>{S.view='m';P.open=0;texts();look();setView('iso')};$('vSpool').onclick=()=>{S.view='s';P.ex=0;P.open=P.open||100;texts();look();setView('iso')};$('open').addEventListener('input',e=>{P.open=+e.target.value;P.ex=0;S.view='s';texts();look();setView('iso')});$('vTop').onclick=()=>setView('top');$('vFront').onclick=()=>setView('front');
+$('reset').onclick=()=>{Object.assign(P,DEF);save();upd();setView('iso')};
+$('copy').onclick=async e=>{const k=calc(),b=e.target,t=`Revisi penarik 12 payload: inti spool ${P.core} mm, gearbox motor ${P.Lg} mm, motor ${P.rpm} rpm, massa payload dan slider ${P.mass} g, tinggi mesin ${nf(k.tot,1)} mm. Perubahan yang saya mau: `;try{await navigator.clipboard.writeText(t);b.textContent='Tersalin, tempel di chat'}catch{b.textContent='Gagal menyalin'}setTimeout(()=>b.textContent='Salin ukuran untuk revisi',2500)};
+const save=()=>window.claude?.hot?.snapshot?.(()=>({v:3,P:{...P}}));
+const start=d=>{if(d?.v==3&&d.P)for(const i in DEF)if(Number.isFinite(d.P[i]))P[i]=d.P[i];upd()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}</script></body></html>

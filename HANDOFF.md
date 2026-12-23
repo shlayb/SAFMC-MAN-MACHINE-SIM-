@@ -11,16 +11,18 @@
   - `web/`: Game UI lengkap + Modal **📊 Optimizer** (sesi 019, 021: Start/Pause/Result, Settings 4 tab, Dual Stick Visualizer, ekspor CSV, perulangan multi-strategi/kapasitas/baterai dengan ranking pemenang & apply ke sim). Deploy statis Vercel didukung lewat `vercel.json` & `index.html` (redirect `/` -> `/web/index.html`).
   - `src/analysis/benchmark.js` + `scripts/benchmark.js` (`npm run benchmark`): runner batch multi-seed (G-1..G-3) pada fisika sintetis.
   - `npm test`: 40 tes lulus, 0 gagal (T-01..T-08, E-01..E-04, A-04, M-08, G-9, AltHold/Surface 3901-L0X, Benchmark 4 strategi).
-- Mesin penarik beanbag (sesi 022, 2026-12-23), default menyala di web (Settings > Misi), nilai di `data/winch.json`:
-  - `src/world/zup.js` konversi Z-atas <-> NED/FRD; `src/physics/beanbagRig.js` kontak hook; `src/world/winch.js` motor, dok, servo; `web/winch3d.js` tampilan.
-  - `MissionEngine({ winch })` mengganti `t_pickup`/`t_drop` hanya untuk beanbag. Tanpa opsi itu perilaku lama tetap. CLI: `node scripts/benchmark.js --winch`.
-  - `npm test`: 56 tes lulus (40 lama + 16 baru).
+- Mesin penarik beanbag, bola foam, dan kubus (sesi 022-023, 2026-12-23; rancangan di `docs/mesin-penarik.md`), default menyala di web (Settings > Misi), nilai di `data/winch.json`:
+  - `src/world/zup.js` konversi Z-atas <-> NED/FRD; `src/physics/hookRig.js` kontak hook; `src/world/winch.js` `WinchStation` per zona + servo bersama; `web/winch3d.js` tampilan.
+  - `MissionEngine({ winch })` mengganti `t_pickup`/`t_drop` untuk payload yang punya mesin. Tanpa opsi itu (atau tanpa `stations`) perilaku lama tetap. CLI: `node scripts/benchmark.js --winch`.
+  - Pilot Virtual: 48/48 dalam 2 trip pada 15 dari 16 run (fisika sintetis).
+  - `npm test`: 63 tes lulus.
+- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), pemetaan TX16S terverifikasi, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).
 - Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, Matek 3901-L0X (PMW3901 + VL53L0X via MSP) + SPL06, mode Angle + NAV ALTHOLD / SURFACE, radio TX16S (Arm = SA, Kill = SB).
-- Mekanisme payload: beanbag memakai mesin penarik + hook (sesi 022); bola foam dan kubus masih variabel waktu (`t_pickup` / `t_drop`).
+- Mekanisme payload: mesin penarik + hook untuk semua payload (sesi 022-023); variabel waktu (`t_pickup` / `t_drop`) masih ada sebagai cara lama.
 - Aturan mengacu booklet v1.0.
 - Frame arena.json: x ke kanan, y ke atas, z ke atas; NED: N = y, E = x, D = -z. Koordinat dinding/zona = estimasi dari gambar booklet (tidak berskala).
 - Kode: JS ESM tanpa dependensi, Node 22+, uji dengan `node:test`. State fisika berupa array datar (`IDX` di `drone.js`).
@@ -28,7 +30,7 @@
 - Lisensi GPL-3.0 (`GPL-3.0-only`).
 
 ## Langkah berikutnya
-0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022).
+0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
 1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
 2. M6: runner simulasi batch multi-seed (evaluasi G-1..G-5 otomatis dengan Pilot Virtual), layar perbandingan konfigurasi/baterai (K-04), ekspor CSV (K-03), impor `diff all` INAV, Pilot Virtual mode Acro.
 3. Review `data/arena.json` terhadap layout tim.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Tampilan 3D mesin penarik beanbag dan unit terbang. Bentuk dari ARENA V3 (web/models/*.json, mm, Z ke atas);
+// Tampilan 3D tiga mesin penarik (pantry, ice cream maker, oven) dan unit terbang. Bentuk dari ARENA V3 (web/models/*.json, mm, Z ke atas);
 // posisi dibaca dari WinchSystem sehingga gambar dan fisika memakai angka yang sama.
 import * as THREE from 'three';
 import { arenaToThree, zUpQuatThree } from '../src/render/coords.js';
@@ -11,6 +11,7 @@ const mat = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, side: 
 const C = {
   house: mat(0x8f98a3), rail: mat(0x6f757d), sledA: mat(0x2a72bf), sledB: mat(0xf2561a), spoolA: mat(0x2a72bf), spoolB: mat(0xf2561a),
   metal: mat(0xb4b9bf), dark: mat(0x3a3d42), string: mat(0xe9dfc0), bagA: mat(0x3f9a4e), bagB: mat(0xc4373a), carrier: mat(0xf1ede1),
+  sledC: mat(0x0f8b8d), spoolC: mat(0xd69e2e), spoolD: mat(0x0f8b8d), shoe: mat(0xe2b23a), ball: mat(0xf7fafc), cube: mat(0xed8936),
   servo: mat(0x30343a), hook: mat(0x9a6fd0), lip: mat(0xe2b23a), prop: mat(0x17181a),
 };
 const PART = {
@@ -74,6 +75,23 @@ function placeRod(o, a, b, r) {
   o.scale.set(r, r, L);
 }
 
+/** Pengait oval mendatar dengan pusat (x, y). */
+function buildLoop(o, x, y) {
+  const ring = new THREE.Shape();
+  ring.absellipse(x, y, o.a + o.wall, o.b + o.wall, 0, 2 * Math.PI, false, 0);
+  const hole = new THREE.Path();
+  hole.absellipse(x, y, o.a, o.b, 0, 2 * Math.PI, true, 0);
+  ring.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(ring, { depth: o.h, bevelEnabled: false, curveSegments: 24 });
+  g.translate(0, 0, o.z - o.h / 2);
+  return new THREE.Mesh(g, C.carrier);
+}
+const rod = (a, b, r, m) => {
+  const o = new THREE.Mesh(unitRod, m);
+  placeRod(o, new THREE.Vector3(...a), new THREE.Vector3(...b), r);
+  return o;
+};
+
 /** Carrier + beanbag pada koordinat slider kelompok CCW; kelompok CW memakai cerminannya. */
 function buildCarrier(cfg) {
   const g = new THREE.Group();
@@ -85,53 +103,55 @@ function buildCarrier(cfg) {
   g.add(box(x1 - x0, y1 - y0, 1.2, (x0 + x1) / 2, (y0 + y1) / 2, 0.6, C.carrier));
   for (const x of [x0, x1]) g.add(box(1.5, y1 - y0, z1, x, (y0 + y1) / 2, z1 / 2, C.carrier));
   for (const y of [y0, y1]) for (const z of [6, z1 - 3]) g.add(box(x1 - x0, 1.2, 5, (x0 + x1) / 2, y, z, C.carrier));
-  // pengait oval mendatar dan penopangnya
-  const ring = new THREE.Shape();
-  ring.absellipse(o.x, o.y, o.a + o.wall, o.b + o.wall, 0, 2 * Math.PI, false, 0);
-  const hole = new THREE.Path();
-  hole.absellipse(o.x, o.y, o.a, o.b, 0, 2 * Math.PI, true, 0);
-  ring.holes.push(hole);
-  const rg = new THREE.ExtrudeGeometry(ring, { depth: o.h, bevelEnabled: false, curveSegments: 24 });
-  rg.translate(0, 0, o.z - o.h / 2);
-  g.add(new THREE.Mesh(rg, C.carrier));
-  const rib = new THREE.Mesh(unitRod, C.carrier);
-  placeRod(rib, new THREE.Vector3(44, o.y, z1), new THREE.Vector3(o.x + o.a + 1, o.y, o.z), 1.8);
-  g.add(rib);
+  g.add(buildLoop(o, o.x, o.y), rod([44, o.y, z1], [o.x + o.a + 1, o.y, o.z], 1.8, C.carrier));
   return g;
 }
 
-export class WinchVisuals {
-  /** cfg: data/winch.json. droneMesh: Group pada sumbu badan Three; model unit dipasang sebagai anaknya. */
-  constructor(scene, droneMesh, cfg) {
-    this.cfg = cfg;
-    this.machine = new THREE.Group(); // sumbu mesin (mm, Z atas)
-    this.machine.scale.setScalar(0.001);
-    scene.add(this.machine);
-    this.bags = new THREE.Group();
-    scene.add(this.bags);
-    this.unit = new THREE.Group(); // sumbu CAD unit (mm, Z atas), origin = origin unit
-    this.unit.scale.setScalar(0.001);
-    // CAD (Z atas, hidung pada cadForward) -> badan Three (hidung -z, atas +y)
-    const toNose = 90 - cfg.flying_unit.cad_forward_deg.value;
-    const c = Math.cos(toNose * RAD), s = Math.sin(toNose * RAD);
-    this.unit.quaternion.set(...zUpQuatThree([c, -s, 0, s, c, 0, 0, 0, 1]));
-    droneMesh.add(this.unit);
-    this.sleds = [];
-    this.items = [];
-    this.hooks = [];
-    this.props = [];
-    this.buildMachine();
-    this.buildUnit();
+/** Carrier bola/kubus pada sumbu carrier: x radial sepanjang hook, origin di poros mesin. */
+function buildStationCarrier(cfg, st) {
+  const g = new THREE.Group(), c = st.carrier, o = cfg.carrier.loop_mm.value, [lx, ly] = cfg.carrier_loop.center_mm.value;
+  const [cx, cy, cz] = c.payload_center_mm.value, h = c.size_mm.value / 2, t = c.tray_mm.value;
+  const tip = [lx + o.a + 1, ly, o.z];
+  if (c.shape.value === 'ball') {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(45, 28, 20), C.ball);
+    ball.position.set(cx, cy, cz);
+    // alas persegi, dua gelang pemegang, dan rusuk ke pengait
+    const eq = new THREE.Mesh(new THREE.TorusGeometry(h, 1.4, 6, 40), C.carrier);
+    eq.position.set(cx, cy, cz);
+    const up = new THREE.Mesh(new THREE.TorusGeometry(h, 1.4, 6, 40), C.carrier);
+    up.position.set(cx, cy, cz);
+    up.rotation.x = Math.PI / 2;
+    g.add(ball, eq, up, box(t, t, 1.5, cx, cy, 0.75, C.carrier), rod([cx - h * 0.62, cy, cz + h * 0.78], tip, 1.8, C.carrier));
+  } else {
+    g.add(box(60, 60, 60, cx, cy, cz, C.cube), box(t, t, 1.5, cx, cy, 0.75, C.carrier));
+    for (const y of [-h, h]) for (const z of [8, 2 * h - 4]) g.add(box(2 * h, 1.2, 5, cx, cy + y, z, C.carrier));
+    for (const x of [-h, h]) for (const z of [8, 2 * h - 4]) g.add(box(1.2, 2 * h, 5, cx + x, cy, z, C.carrier));
+    for (const x of [-h, h]) for (const y of [-h, h]) g.add(box(3, 3, 2 * h, cx + x, cy + y, h, C.carrier));
+    g.add(rod([cx - h, cy - 12, 2 * h], tip, 1.6, C.carrier), rod([cx - h, cy + 12, 2 * h], tip, 1.6, C.carrier));
   }
+  g.add(buildLoop(o, lx, ly));
+  return g;
+}
 
-  buildMachine() {
-    const m = this.machine, core = this.cfg.machine.spool_core_mm.value;
+/** Satu mesin: BASE, TOP BASE, spool, rail, slider, tali, dan carrier. */
+class MachineVisual {
+  constructor(st, cfg, scene) {
+    this.st = st;
+    this.group = new THREE.Group(); // sumbu mesin (mm, Z atas)
+    this.group.scale.setScalar(0.001);
+    this.bags = new THREE.Group();
+    scene.add(this.group, this.bags);
+    this.rails = [];
+    this.items = [];
     this.spools = {};
-    for (const [g, z, mt] of [[-1, 10, C.spoolB], [1, 26, C.spoolA]]) {
-      const q = new THREE.Group();
-      q.add(cyl(core / 2, 15.5, z, mt));
-      for (let i = 0; i < 7; i++) q.add(cyl(20.5, 0.8, z + i * 1.8, mt, 36));
-      q.add(cyl(22.5, 3.5, z + 12, mt, 36), box(18, 3, 0.6, 12, 0, z + 15.8, C.string));
+    this.pantry = st.id === 'pantry';
+    const m = this.group;
+    const rimOf = (b) => Math.max(20.5, b.woundMm + 0.8);
+    const layout = this.pantry ? [[-1, 10, C.spoolB], [1, 26, C.spoolA]] : [[1, 26, st.id === 'oven' ? C.spoolC : C.spoolD]];
+    for (const [g, z, mt] of layout) {
+      const q = new THREE.Group(), rings = st.rig.bodies.filter((b) => b.g === g);
+      rings.forEach((b, i) => q.add(cyl(b.coreMm / 2, 1.8, z + i * 1.8, mt, 36), cyl(rimOf(b), 0.8, z + i * 1.8, mt, 40)));
+      q.add(cyl(22.5, 4.7, z + 10.8, mt, 36), box(18, 3, 0.6, 12, 0, z + 15.8, C.string));
       m.add(q);
       this.spools[g] = q;
     }
@@ -142,32 +162,138 @@ export class WinchVisuals {
       q.add(box(5, 12, 34, 31, 0, 25, C.metal));
       m.add(q);
     }
-    for (const g of [1, -1]) {
-      for (let j = 0; j < 6; j++) {
-        const q = new THREE.Group(), k = (60 * j + 15 * g) * RAD;
-        q.rotation.z = k;
-        const rail = new THREE.Mesh(unitRod, C.rail);
-        placeRod(rail, new THREE.Vector3(90, -13.4 * g, 12.5), new THREE.Vector3(820, -13.4 * g, 12.5), 3.9);
-        q.add(rail, box(25, 25, 25, 817, -13.4 * g, 12.5, C.rail));
-        const sled = new THREE.Group();
-        sled.scale.y = -g;
-        q.add(sled);
-        const rope = new THREE.Mesh(unitRod, C.string);
-        m.add(q, rope);
-        this.sleds.push({ g, j, k, sled, rope });
+    const proto = this.pantry ? buildCarrier(cfg) : buildStationCarrier(cfg, st.station);
+    st.rig.bodies.forEach((b, i) => {
+      if (this.pantry) this.addPantryRail(b, i % 6);
+      else this.addStationRail(b, st.station.rail_offset_mm.value);
+      // carrier: geometri dibagi, origin dipindah ke titik berat benda
+      const o = new THREE.Group(), c = proto.clone();
+      if (this.pantry) {
+        const s = -b.g, r1 = cfg.machine.slider_end_mm.value;
+        c.getObjectByName('bag').material = b.g > 0 ? C.bagA : C.bagB;
+        c.scale.set(0.001, 0.001 * s, 0.001);
+        c.position.set((r1 - b.com[0]) / 1000, -b.com[1] / 1000, -b.com[2] / 1000);
+      } else {
+        c.scale.setScalar(0.001);
+        c.position.set(-b.com[0] / 1000, -b.com[1] / 1000, -b.com[2] / 1000);
       }
-    }
-    // 12 beanbag dalam carrier; geometri dibagi, hanya warna yang beda
-    const proto = buildCarrier(this.cfg), com = this.cfg.carrier.com_mm.value;
-    for (const { g } of this.sleds) {
-      const o = new THREE.Group(), i = proto.clone(), s = -g;
-      i.getObjectByName('bag').material = g > 0 ? C.bagA : C.bagB;
-      i.scale.set(0.001, 0.001 * s, 0.001);
-      i.position.set(-com[0] / 1000, (-com[1] * s) / 1000, -com[2] / 1000);
-      o.add(i);
+      o.add(c);
       this.bags.add(o);
       this.items.push(o);
+    });
+  }
+
+  addRope(b, from, start) {
+    const rope = new THREE.Mesh(unitRod, C.string);
+    this.group.add(rope);
+    this.rails.push({ b, sled: null, rope, from, start });
+    return this.rails.at(-1);
+  }
+
+  addPantryRail(b, j) {
+    const q = new THREE.Group(), g = b.g, k = b.k * RAD, r1 = b.com[0] - 72;
+    q.rotation.z = k;
+    q.add(rod([90, -13.4 * g, 12.5], [820, -13.4 * g, 12.5], 3.9, C.rail), box(25, 25, 25, 817, -13.4 * g, 12.5, C.rail));
+    const sled = new THREE.Group();
+    sled.scale.y = -g;
+    q.add(sled);
+    this.group.add(q);
+    const t = j * 60 * RAD, z = g > 0 ? 13 : 12, y = -5 * g;
+    const e = this.addRope(b, new THREE.Vector3(22 * Math.cos(t), 22 * Math.sin(t), z + (g > 0 ? 18 : 4)),
+      (left) => { const r = r1 + left; return [r * Math.cos(k) - y * Math.sin(k), r * Math.sin(k) + y * Math.cos(k), z]; });
+    e.sled = sled;
+    e.move = (left) => { sled.position.x = r1 + left; };
+    e.cad = true;
+  }
+
+  /** Rail lurus searah gerak payload, digeser ke samping; sepatu menyambungkannya ke lubang rail BASE terdekat. */
+  addStationRail(b, offset) {
+    const hub = this.st.station.carrier.payload_center_mm.value[0], d = b.dirDeg * RAD, h = b.yawDeg * RAD, s = b.railSide;
+    const ux = Math.cos(d), uy = Math.sin(d), nx = -uy * s, ny = ux * s; // arah rail dan arah samping
+    const ex = hub * Math.cos(h) + nx * offset, ey = hub * Math.sin(h) + ny * offset;
+    const P = (t, z = 12.5) => [ex + ux * t, ey + uy * t, z];
+    // lubang rail BASE: +-6,5 derajat dari tiap lengan (kelipatan 60), jari-jari 91 mm
+    let foot = null, best = Infinity;
+    for (let i = 0; i < 6; i++) for (const q of [-6.5, 6.5]) {
+      const a = (60 * i + q) * RAD, p = [91 * Math.cos(a), 91 * Math.sin(a)];
+      const t = Math.max(-95, (p[0] - ex) * ux + (p[1] - ey) * uy), c = P(t), D = Math.hypot(c[0] - p[0], c[1] - p[1]);
+      if (D < best) { best = D; foot = { p, c, t }; }
     }
+    this.group.add(rod(foot.c, P(b.travelMm + 62), 3.9, C.rail), rod([...foot.p, 12.5], foot.c, 7, C.shoe));
+    const post = new THREE.Group(), [px, py] = P(b.travelMm + 58);
+    post.position.set(px, py, 0);
+    post.rotation.z = d;
+    post.add(box(25, 25, 25, 0, 0, 12.5, C.rail));
+    this.group.add(post);
+    // slider: klip rail + dudukan carrier
+    const sled = new THREE.Group(), clip = new THREE.Group(), tray = this.st.station.carrier.tray_mm.value;
+    clip.rotation.z = d;
+    clip.position.set(nx * offset, ny * offset, 0);
+    clip.add(box(90, 13.2, 6, 0, 0, 16, C.sledC), box(90, 3, 16, 0, -5.2 * s, 9, C.sledC), box(90, 3, 12, 0, 5.2 * s, 11, C.sledC));
+    const arm = new THREE.Group();
+    arm.rotation.z = d;
+    arm.add(box(56, offset, 2.4, 0, (offset / 2) * s, 1.2, C.sledC));
+    const seat = new THREE.Group();
+    seat.rotation.z = h;
+    seat.add(box(tray + 6, tray + 6, 1.6, 0, 0, -0.2, C.sledC));
+    sled.add(clip, arm, seat);
+    this.group.add(sled);
+    const a = Math.atan2(foot.p[1], foot.p[0]);
+    const e = this.addRope(b, new THREE.Vector3(24 * Math.cos(a), 24 * Math.sin(a), 31), (left) => P(left - 40, 13));
+    e.move = (left) => sled.position.set(hub * Math.cos(h) + ux * left, hub * Math.sin(h) + uy * left, 0);
+  }
+
+  addCad(base, top, sled) {
+    this.group.add(new THREE.Mesh(base, C.house), new THREE.Mesh(top, C.house));
+    for (const r of this.rails) if (r.cad) r.sled.add(new THREE.Mesh(sled, r.b.g > 0 ? C.sledA : C.sledB));
+  }
+
+  sync() {
+    const st = this.st, yaw = st.frame.yawDeg * RAD, c = Math.cos(yaw), s = Math.sin(yaw), Rm = [c, -s, 0, s, c, 0, 0, 0, 1];
+    const [cx, cy] = st.frame.center;
+    this.group.position.set(...arenaToThree([cx, cy, 0]));
+    this.group.quaternion.set(...zUpQuatThree(Rm));
+    for (const g of st.groups) this.spools[g].rotation.z = -g * st.turned[g];
+    st.rig.bodies.forEach((b, i) => {
+      const r = this.rails[i], left = b.travelMm - Math.min(b.travelMm, st.turned[b.g] * b.rho);
+      r.move(left);
+      placeRod(r.rope, r.from, TMP.set(...r.start(left)), 0.6);
+      const o = this.items[i], [n, e, d] = st.frame.posToNed(b.p);
+      o.position.set(...arenaToThree([e, n, -d]));
+      o.quaternion.set(...zUpQuatThree(mulMM(Rm, b.R)));
+    });
+  }
+
+  dispose(scene) { scene.remove(this.group, this.bags); }
+}
+const TMP = new THREE.Vector3();
+
+export class WinchVisuals {
+  /** cfg: data/winch.json. droneMesh: Group pada sumbu badan Three; model unit dipasang sebagai anaknya. */
+  constructor(scene, droneMesh, cfg) {
+    this.scene = scene;
+    this.cfg = cfg;
+    this.machines = [];
+    this.cad = null;
+    this.unit = new THREE.Group(); // sumbu CAD unit (mm, Z atas), origin = origin unit
+    this.unit.scale.setScalar(0.001);
+    // CAD (Z atas, hidung pada cadForward) -> badan Three (hidung -z, atas +y)
+    const toNose = 90 - cfg.flying_unit.cad_forward_deg.value;
+    const c = Math.cos(toNose * RAD), s = Math.sin(toNose * RAD);
+    this.unit.quaternion.set(...zUpQuatThree([c, -s, 0, s, c, 0, 0, 0, 1]));
+    droneMesh.add(this.unit);
+    this.hooks = [];
+    this.props = [];
+    this.buildUnit();
+  }
+
+  /** Bangun ulang mesin sesuai WinchSystem misi (null = tidak ada mesin). */
+  attach(winch) {
+    for (const m of this.machines) m.dispose(this.scene);
+    this.machines = winch ? winch.stations.map((st) => new MachineVisual(st, this.cfg, this.scene)) : [];
+    if (this.cad) for (const m of this.machines) m.addCad(...this.cad);
+    this.unit.visible = winch !== null;
+    this.shade();
   }
 
   buildUnit() {
@@ -198,9 +324,8 @@ export class WinchVisuals {
     const get = (f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r.json(); });
     const [a, r] = await Promise.all([get('arena-v3.json'), get('rakit-v3.json')]);
     const origin = this.cfg.flying_unit.parked_height_mm.value;
-    this.machine.add(new THREE.Mesh(facesToGeometry(a.base), C.house), new THREE.Mesh(facesToGeometry(a.top), C.house));
-    const sg = facesToGeometry(a.sled);
-    for (const q of this.sleds) q.sled.add(new THREE.Mesh(sg, q.g > 0 ? C.sledA : C.sledB));
+    this.cad = [facesToGeometry(a.base), facesToGeometry(a.top), facesToGeometry(a.sled)];
+    for (const m of this.machines) m.addCad(...this.cad);
 
     const cone = new THREE.Mesh(facesToGeometry(a.cor), C.house);
     cone.position.z = -origin;
@@ -227,29 +352,18 @@ export class WinchVisuals {
       else put();
     }
     this.unit.add(body);
+    this.shade();
+  }
+
+  /** Semua bagian padat menjatuhkan dan menerima bayangan. */
+  shade() {
+    for (const g of [this.unit, ...this.machines.flatMap((m) => [m.group, m.bags])]) g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   }
 
   /** Samakan gambar dengan keadaan WinchSystem. armed: putar baling-baling. */
   sync(w, armed, dt) {
-    const yaw = w.frame.yawDeg * RAD, c = Math.cos(yaw), s = Math.sin(yaw), Rm = [c, -s, 0, s, c, 0, 0, 0, 1];
-    const [cx, cy] = w.frame.center;
-    this.machine.position.set(...arenaToThree([cx, cy, 0]));
-    this.machine.quaternion.set(...zUpQuatThree(Rm));
-    this.spools[1].rotation.z = -w.spoolAngle[1];
-    this.spools[-1].rotation.z = w.spoolAngle[-1];
-    const a = new THREE.Vector3(), b = new THREE.Vector3();
-    for (const q of this.sleds) {
-      const r = w.r0 - w.pulled[q.g], y = -5 * q.g, z = q.g > 0 ? 13 : 12;
-      q.sled.position.x = r;
-      const ck = Math.cos(q.k), sk = Math.sin(q.k), t = q.j * 60 * RAD;
-      placeRod(q.rope, a.set(22 * Math.cos(t), 22 * Math.sin(t), z + (q.g > 0 ? 18 : 4)), b.set(r * ck - y * sk, r * sk + y * ck, z), 0.6);
-    }
-    w.rig.bodies.forEach((body, i) => {
-      const o = this.items[i], [n, e, d] = w.frame.posToNed(body.p);
-      o.position.set(...arenaToThree([e, n, -d]));
-      o.quaternion.set(...zUpQuatThree(mulMM(Rm, body.R)));
-    });
-    this.hooks.forEach((h, i) => { h.rotation.z = w.rig.hooks[i].b * RAD; });
+    for (const m of this.machines) m.sync();
+    this.hooks.forEach((h, i) => { h.rotation.z = w.servos.hooks[i].b * RAD; });
     if (armed) for (const p of this.props) p.b.rotation.z += p.s * dt * 55;
   }
 }

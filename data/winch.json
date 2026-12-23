@@ -1,13 +1,14 @@
 {
   "meta": {
     "status": "Mesin penarik 12 beanbag + unit terbang (drone, corong, 6 servo, 6 hook). Geometri dari ARENA V3 milik pemilik; massa unit, gesekan, dan redaman masih ESTIMASI dan boleh diganti langsung di sini tanpa ubah kode.",
-    "scope": "Beanbag di pantry saja. Bola foam dan kubus tetap memakai timer t_pickup / t_drop.",
+    "scope": "Tiga mesin: pantry (beanbag), ice cream maker (bola foam), oven (kubus). BASE, TOP BASE, corong, dan hook sama; rail dan carrier berbeda. Bagian machine dan carrier di bawah = pantry; dua mesin lain ada di stations.",
     "frame": "Kerangka mesin: origin di pusat pantry pada lantai, z ke atas, diputar machine_yaw_deg terhadap denah arena (x timur, y utara). Kerangka unit: sumbu CAD, z ke atas, origin 140 mm di atas lantai saat parkir.",
     "rule_note": "Izin memakai mesin di pickup zone belum tertulis jelas di booklet v1.0; perlu ditanyakan ke panitia."
   },
 
   "machine": {
     "machine_yaw_deg": { "value": 30, "source": "keputusan", "ref": "Memutar mesin 30 derajat agar rail hijau (15+60j) dan merah (-15+60j) jatuh tepat di warna yang sama pada data/arena.json" },
+    "dock_yaw_bias_deg": { "value": -2, "source": "estimasi", "ref": "Pilot parkir digeser 2 derajat searah jarum jam untuk hijau (sebaliknya untuk merah), karena oval beanbag ~3 derajat di samping hook. Isi 0 bila oval sudah digeser." },
     "rail_count": { "value": 12, "source": "keputusan", "ref": "HANDOFF penarik: tiap 30 derajat mulai 15 derajat" },
     "slider_start_mm": { "value": 685, "source": "keputusan", "ref": "ARENA V3: jari-jari slider saat beanbag di lingkaran 1,5 m" },
     "slider_end_mm": { "value": 100, "source": "keputusan", "ref": "ARENA V3: slider mentok ke BASE (jarak tarik 585 mm)" },
@@ -15,7 +16,60 @@
     "rope_half_thickness_mm": { "value": 0.7, "source": "estimasi", "ref": "tebal lilitan rata-rata di atas inti" },
     "motor_rpm": { "value": 60, "source": "estimasi", "ref": "JGA25-370 terbebani; tarikan 5,9 detik" },
     "rail_friction": { "value": 0.35, "source": "estimasi", "ref": "slider terhadap rail; hanya untuk hitungan torsi motor" },
-    "torque_margin": { "value": 1.3, "source": "estimasi", "ref": "faktor cadangan torsi" }
+    "torque_margin": { "value": 1.3, "source": "estimasi", "ref": "faktor cadangan torsi" },
+    "rope_diameter_mm": { "value": 0.5, "source": "estimasi", "ref": "PE anyam" },
+    "groove_width_mm": { "value": 1, "source": "keputusan", "ref": "lebar alur tiap ring" },
+    "max_ring_radius_mm": { "value": 28.5, "source": "keputusan", "ref": "sisi dalam 6 tiang rangka; ring dan lilitan harus lebih kecil" }
+  },
+
+  "stations": {
+    "ice_cream_maker": {
+      "payload": { "value": "foam_ball", "source": "aturan", "ref": "booklet 3.3.4.6b: 6 bola di lingkaran 1,5 m" },
+      "start_key": { "value": "ice_cream_maker_foam_balls", "source": "keputusan", "ref": "titik awal rail diambil dari data/arena.json" },
+      "zone": { "value": "pickup_ice_cream_maker", "source": "aturan" },
+      "machine_yaw_deg": { "value": 30, "source": "estimasi", "ref": "Usulan desain: hook jatuh tepat di arah keenam bola, jadi semua rail radial dan sama panjang" },
+      "rail_offset_mm": { "value": 44, "source": "estimasi", "ref": "Usulan desain: rail di samping bola; klip slider (tinggi 19 mm) tidak menyentuh bola" },
+      "rail_side": { "value": "right", "source": "estimasi", "ref": "Usulan desain: sisi rail dilihat dari pusat ke luar; kaki rail jatuh di dekat lubang rail BASE yang sudah ada" },
+      "carrier": {
+        "mass_kg": { "value": 0.018, "source": "estimasi", "ref": "PETG dinding 1,2 mm, BELUM DICETAK; batas booklet 0,25 kg" },
+        "payload_center_mm": { "value": [170, 0, 46.5], "source": "estimasi", "ref": "Usulan desain. Sumbu carrier: x radial sepanjang hook, origin di poros mesin, saat slider mentok" },
+        "com_mm": { "value": [164, 0, 47], "source": "estimasi", "ref": "titik berat bola + carrier" },
+        "shape": { "value": "ball", "source": "aturan" },
+        "size_mm": { "value": 92, "source": "estimasi", "ref": "bola 90 mm + dinding" },
+        "tray_mm": { "value": 72, "source": "estimasi", "ref": "alas persegi supaya bola tidak menggelinding setelah jatuh" },
+        "floor_damping_ns_m": { "value": 3.8, "source": "estimasi", "ref": "setara restitusi 0,52 bola foam di src/world/payload.js" }
+      },
+      "release": {
+        "altitude_m": { "value": 0.38, "source": "estimasi", "ref": "tinggi origin unit saat melepas; lebih rendah = lebih sedikit terguling" },
+        "landing_offset_mm": { "value": [130, 75], "source": "estimasi", "ref": "titik bidik terhadap poros unit [radial sepanjang hook, samping]. Di simulasi bola berhenti di dua kelompok, sekitar (210, -70) dan (50, 220); ini titik tengahnya. Perlu uji jatuh nyata." }
+      }
+    },
+    "oven": {
+      "payload": { "value": "cube_beanbag", "source": "aturan", "ref": "booklet 3.3.4.6c: 6 kubus susunan 3x2" },
+      "start_key": { "value": "oven_cubes", "source": "keputusan", "ref": "titik awal rail diambil dari data/arena.json" },
+      "zone": { "value": "pickup_oven", "source": "aturan" },
+      "machine_yaw_deg": { "value": 0, "source": "estimasi", "ref": "Usulan desain: dua hook segaris dengan kubus tengah; empat rail sudut miring simetris" },
+      "rail_offset_mm": { "value": 41, "source": "estimasi", "ref": "Usulan desain: klip slider di samping keranjang 64 mm" },
+      "rail_side": { "value": "outer", "source": "estimasi", "ref": "Usulan desain: rail sudut di sisi kubus tengah supaya kakinya dekat lubang rail BASE" },
+      "carrier": {
+        "mass_kg": { "value": 0.014, "source": "estimasi", "ref": "PETG dinding 1,2 mm, BELUM DICETAK; batas booklet 0,25 kg" },
+        "payload_center_mm": { "value": [160, 0, 31.5], "source": "estimasi", "ref": "Usulan desain, sumbu seperti mesin bola" },
+        "com_mm": { "value": [152, 0, 35], "source": "estimasi", "ref": "titik berat kubus + carrier" },
+        "shape": { "value": "cube", "source": "aturan" },
+        "size_mm": { "value": 63, "source": "estimasi", "ref": "kubus 60 mm + dinding" },
+        "tray_mm": { "value": 63, "source": "estimasi" },
+        "floor_damping_ns_m": { "value": 7.8, "source": "estimasi", "ref": "setara restitusi 0,18 kubus di src/world/payload.js" }
+      },
+      "release": {
+        "altitude_m": { "value": 0.38, "source": "estimasi", "ref": "seperti mesin bola" },
+        "landing_offset_mm": { "value": [150, -50], "source": "estimasi", "ref": "titik bidik, tengah sebaran jatuh kubus di simulasi" }
+      }
+    }
+  },
+
+  "carrier_loop": {
+    "center_mm": { "value": [106, 0], "source": "estimasi", "ref": "Usulan desain bola/kubus: pusat oval tepat di garis hook (pengait beanbag ~3 derajat di samping)" },
+    "note": "Bentuk oval (a, b, dinding, tinggi) sama dengan carrier.loop_mm."
   },
 
   "flying_unit": {
@@ -65,6 +119,8 @@
     "floor_damping_ns_m": { "value": 3, "source": "estimasi" },
     "shell_stiffness_n_m": { "value": 1200, "source": "estimasi" },
     "shell_damping_ns_m": { "value": 2, "source": "estimasi" },
+    "payload_stiffness_n_m": { "value": 800, "source": "estimasi", "ref": "sentuhan antar bola foam" },
+    "payload_damping_ns_m": { "value": 2, "source": "estimasi" },
     "air_drag_linear": { "value": 0.004, "source": "estimasi", "ref": "N s/m" },
     "air_drag_quadratic": { "value": 0.0055, "source": "estimasi", "ref": "N s^2/m^2" },
     "angular_damping": { "value": 0.00025, "source": "estimasi", "ref": "redaman isi beanbag, N m s" }

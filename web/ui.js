@@ -9,7 +9,8 @@ export { BATTERY_PRESETS };
 export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
   const massRefKg = winchCfg.flying_unit.mass_kg.value; // massa unit terbang (estimasi) dari data/winch.json
   return {
-    useWinch: true, // beanbag lewat mesin penarik + hook; mati = cara lama t_pickup per beanbag
+    useWinch: true, // beanbag lewat mesin penarik + hook; mati = semua payload memakai t_pickup / t_drop
+    useWinchServe: true, // bola foam dan kubus juga lewat mesin penarik
     massRefKg,
     // Misi & Arena
     capacity: missionCfg.capacity.payloads_per_trip.value ?? 6,
@@ -107,46 +108,47 @@ function selectCtrl(id, label, tag, val, options) {
 export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
   container.innerHTML = `
     <div class="tab-pane active" data-pane="misi">
-      <div class="sec-title">Payload &amp; Timer</div>
+      <div class="sec-title">Payload dan waktu</div>
       ${checkCtrl('useWinch', 'Mesin penarik beanbag (6 sekaligus)', ['est', 'izin TBD'], draft.useWinch)}
-      ${rangeCtrl('capacity', 'Kapasitas angkut bola/kubus', ['est', 'TBD'], draft.capacity, 1, 6, 1, ' item')}
-      ${rangeCtrl('tPickupS', 'Waktu pickup (t_pickup)', ['est', 'estimasi'], draft.tPickupS, 0.5, 10, 0.5, ' s')}
-      ${rangeCtrl('tDropS', 'Waktu drop (t_drop)', ['est', 'estimasi'], draft.tDropS, 0.2, 5, 0.2, ' s')}
-      ${checkCtrl('onePerAction', 'Lepas 1 per aksi (one_per_action)', ['atr', 'v1.0 OFF'], draft.onePerAction)}
-      ${checkCtrl('cleanInsideMargin', 'Masuk bersih zona (radius di dalam)', ['est', 'Q&A TBD'], draft.cleanInsideMargin)}
+      ${checkCtrl('useWinchServe', 'Mesin penarik bola dan kubus', ['est', 'usulan'], draft.useWinchServe)}
+      ${rangeCtrl('capacity', 'Kapasitas tanpa mesin', ['est', 'TBD'], draft.capacity, 1, 6, 1, ' item')}
+      ${rangeCtrl('tPickupS', 'Waktu ambil tanpa mesin', ['est', 'estimasi'], draft.tPickupS, 0.5, 10, 0.5, ' s')}
+      ${rangeCtrl('tDropS', 'Waktu lepas tanpa mesin', ['est', 'estimasi'], draft.tDropS, 0.2, 5, 0.2, ' s')}
+      ${checkCtrl('onePerAction', 'Lepas satu per perintah', ['atr', 'v1.0 OFF'], draft.onePerAction)}
+      ${checkCtrl('cleanInsideMargin', 'Payload harus utuh di dalam zona', ['est', 'Q&A TBD'], draft.cleanInsideMargin)}
 
-      <div class="sec-title">Pesanan Serving Counter (M-07)</div>
+      <div class="sec-title">Pesanan serving counter</div>
       ${selectCtrl('orderPreset', 'Preset pesanan', ['est', 'TBD'], draft.orderPreset, [
         ['balanced', 'Seimbang (tiap counter: 1 bola + 1 kubus)'],
         ['random', 'Acak deterministik (ber-seed)'],
       ])}
       ${numCtrl('orderSeed', 'Seed pesanan acak', null, draft.orderSeed, 1, 99999)}
 
-      <div class="sec-title">Geometri Arena</div>
-      ${rangeCtrl('wallHeightM', 'Tinggi dinding (overfly)', ['est', 'TBD'], draft.wallHeightM, 1.0, 4.0, 0.1, ' m')}
+      <div class="sec-title">Arena</div>
+      ${rangeCtrl('wallHeightM', 'Tinggi dinding', ['est', 'TBD'], draft.wallHeightM, 1.0, 4.0, 0.1, ' m')}
     </div>
 
     <div class="tab-pane" data-pane="pilot">
-      <div class="sec-title">Gaya &amp; Strategi Pilot Virtual (G-1 / G-9)</div>
-      ${selectCtrl('pilotStrategy', 'Urutan strategi misi', ['est', 'G-1'], draft.pilotStrategy, Object.entries(MISSION_STRATEGIES))}
+      <div class="sec-title">Pilot virtual</div>
+      ${selectCtrl('pilotStrategy', 'Urutan misi', ['est', 'G-1'], draft.pilotStrategy, Object.entries(MISSION_STRATEGIES))}
       ${numCtrl('pilotSeed', 'Seed variasi run', ['est', 'deterministik'], draft.pilotSeed, 1, 99999)}
-      ${rangeCtrl('tSwapS', 'Waktu ganti baterai (S-05)', ['est', 'estimasi'], draft.tSwapS, 5, 45, 5, ' s')}
+      ${rangeCtrl('tSwapS', 'Waktu ganti baterai', ['est', 'estimasi'], draft.tSwapS, 5, 45, 5, ' s')}
       ${rangeCtrl('cruiseSpeedMps', 'Kecepatan jelajah', ['est', 'estimasi'], draft.cruiseSpeedMps, 1.0, 6.0, 0.1, ' m/s')}
       ${rangeCtrl('cornerSpeedMps', 'Kecepatan tikungan', ['est', 'estimasi'], draft.cornerSpeedMps, 0.5, 3.0, 0.1, ' m/s')}
       ${rangeCtrl('cruiseAltM', 'Ketinggian jelajah', ['est', 'estimasi'], draft.cruiseAltM, 0.5, 2.2, 0.05, ' m')}
-      ${rangeCtrl('dropAltM', 'Ketinggian lepas (G-5)', ['est', 'estimasi'], draft.dropAltM, 0.2, 1.5, 0.05, ' m')}
+      ${rangeCtrl('dropAltM', 'Ketinggian lepas', ['est', 'estimasi'], draft.dropAltM, 0.2, 1.5, 0.05, ' m')}
       ${rangeCtrl('maxTiltCmdDeg', 'Sudut miring maks', ['est', 'estimasi'], draft.maxTiltCmdDeg, 10, 40, 1, '°')}
 
-      <div class="sec-title">Sifat Manusia (Estimasi)</div>
+      <div class="sec-title">Sifat manusia</div>
       ${rangeCtrl('reactionDelayMs', 'Tunda reaksi visual-motorik', ['est', 'estimasi'], draft.reactionDelayMs, 0, 280, 10, ' ms')}
       ${rangeCtrl('perceptionPosNoiseM', 'Noise persepsi posisi FPV', ['est', 'estimasi'], draft.perceptionPosNoiseM, 0, 0.20, 0.01, ' m')}
       ${rangeCtrl('tremorUs', 'Tremor jempol', ['est', 'estimasi'], draft.tremorUs, 0, 25, 1, ' us')}
       ${rangeCtrl('stickLpfHz', 'Bandwidth jempol (LPF)', ['est', 'estimasi'], draft.stickLpfHz, 2, 20, 0.5, ' Hz')}
-      ${checkCtrl('showPath', 'Tampilkan garis jalur cyan', null, draft.showPath)}
+      ${checkCtrl('showPath', 'Tampilkan garis jalur', null, draft.showPath)}
     </div>
 
     <div class="tab-pane" data-pane="drone">
-      <div class="sec-title">Baterai &amp; Massa (Sintetis sampai M1.5)</div>
+      <div class="sec-title">Baterai dan massa</div>
       ${selectCtrl('batteryPreset', 'Preset baterai', ['sin', 'sintetis'], draft.batteryPreset,
         Object.entries(BATTERY_PRESETS).map(([k, v]) => [k, v.label])
       )}
@@ -156,12 +158,12 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${rangeCtrl('rInt', 'Resistansi dalam (R_int)', ['sin', 'sintetis'], draft.rInt, 0.005, 0.08, 0.002, ' Ω')}
       ${rangeCtrl('tauM', 'Respons motor (tau_m)', ['sin', 'sintetis'], draft.tauM, 0.01, 0.08, 0.005, ' s')}
 
-      <div class="sec-title">Posisi Carrier / CG (G-4, FRD)</div>
+      <div class="sec-title">Posisi muatan tanpa mesin</div>
       ${rangeCtrl('mountXcm', 'Offset X (depan +)', ['est', 'TBD'], draft.mountXcm, -10, 10, 0.5, ' cm')}
       ${rangeCtrl('mountYcm', 'Offset Y (kanan +)', ['est', 'TBD'], draft.mountYcm, -10, 10, 0.5, ' cm')}
       ${rangeCtrl('mountZcm', 'Offset Z (bawah +)', ['est', 'TBD'], draft.mountZcm, -5, 15, 0.5, ' cm')}
 
-      <div class="sec-title">Angin Arena</div>
+      <div class="sec-title">Angin</div>
       ${rangeCtrl('windE', 'Angin Timur (+X)', ['est', 'sim'], draft.windE, -4, 4, 0.2, ' m/s')}
       ${rangeCtrl('windN', 'Angin Utara (+Y)', ['est', 'sim'], draft.windN, -4, 4, 0.2, ' m/s')}
     </div>
@@ -180,7 +182,7 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${rangeCtrl('maxAngleDeg', 'Sudut maks Angle', ['inav', 'def=45'], draft.maxAngleDeg, 15, 70, 1, '°')}
       ${rangeCtrl('mcPLevel', 'Level P (mc_p_level)', ['inav', 'def=20'], draft.mcPLevel, 5, 60, 1, '')}
 
-      <div class="sec-title">AltHold &amp; Surface (Matek 3901-L0X)</div>
+      <div class="sec-title">AltHold dan Surface</div>
       ${selectCtrl('altMode', 'Mode ketinggian', ['inav', 'AUX2 diff'], draft.altMode, [
         ['off', 'Manual Throttle (tanpa AltHold)'],
         ['althold', 'NAV ALTHOLD (Baro SPL06 + LiDAR)'],
@@ -195,7 +197,7 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${rangeCtrl('navMcHoverThr', 'nav_mc_hover_thr', ['inav', 'def=1300'], draft.navMcHoverThr, 1150, 1700, 10, ' us')}
       ${rangeCtrl('lidarMaxRangeM', 'Jangkauan LiDAR VL53L0X', ['est', '3901-L0X'], draft.lidarMaxRangeM, 1.0, 4.0, 0.1, ' m')}
 
-      <div class="sec-title">Kamera FPV (Live)</div>
+      <div class="sec-title">Kamera FPV</div>
       ${rangeCtrl('fovDeg', 'FOV Kamera FPV', ['est', 'TBD'], draft.fovDeg, 60, 140, 1, '°')}
       ${rangeCtrl('camTiltDeg', 'Camera Tilt (atas +)', ['est', 'TBD'], draft.camTiltDeg, 0, 45, 1, '°')}
     </div>
@@ -208,7 +210,7 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
     const el = container.querySelector('#mtow-preview');
     if (!el) return;
     el.className = `mtow-box ${res.ok ? 'ok' : 'over'}`;
-    el.textContent = `MTOW penuh (${n}x85g${draft.useWinch ? ' + carrier' : ''}): ${res.totalKg.toFixed(3)} / 2.500 kg ${res.ok ? '✓ AMAN' : '✗ MELEBIHI BATAS'}`;
+    el.textContent = `Berat terbang (${n}x85g${draft.useWinch ? ' + carrier' : ''}): ${res.totalKg.toFixed(2)} dari 2,50 kg, ${res.ok ? 'aman' : 'melebihi batas'}`;
   };
   updateMtow();
 

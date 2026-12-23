@@ -22,7 +22,7 @@ Tanggal: 2026-12-23
 - Temuan desain: pengaitan andal hanya sampai salah yaw 2 derajat bila parkir juga meleset 3,5 mm (4 derajat bila terpusat), padahal celah corong mengizinkan 6 derajat. Penyebab: pusat pengait oval ~3 derajat di samping hook. Saran: geser oval ke garis hook atau rapatkan celah corong.
 - Belum dimodelkan: angin baling-baling, angin arena pada payload, tabrakan antar-payload, payload dengan dinding.
 - Misi penuh berhenti di 16/48: pilot menjatuhkan keenam bola (atau kubus) di satu serving counter karena jumlah lepas tidak dibatasi per pesanan. Ini bagian cara lama (cara lama sendiri 20/48) dan belum diubah.
-- Ada di branch `fitur/mesin-penarik-beanbag`; belum digabung ke `main`.
+- Sudah digabung ke `main` (f8f5f98).
 ## Langkah berikutnya
 - Perbaiki pembagian bola/kubus antar serving counter.
 - Ganti massa dan gesekan di `data/winch.json` dengan hasil ukur.
