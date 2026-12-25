@@ -7,6 +7,7 @@ Kode simulator.
   - `hookRig.js` carrier benda tegar + kontak hook (Z ke atas); mengembalikan gaya/momen reaksi ke drone
   - `drone.js` dinamika 6-DOF + motor + drag + ground effect + propwash, RK4 (F-01, F-02); `step`, `derivative`, `hoverSolution`
   - `disturbances.js` noise gyro dan LiDAR, goyangan propwash; `random.js` pembangkit acak
+- `world/layouts.js` mengubah layout ringkas `data/arenas.json` menjadi arena lengkap; `world/arenaRules.js` memeriksa arena terhadap aturan PLAYFIELD booklet v2.1
 - `control/gyroFilter.js`: rantai filter gyro INAV
 - `control/rcCalibration.js`: kalibrasi remote USB dan saklar 3 posisi kamera (tanpa DOM; tampilannya di `web/remote.js`)
 - `control/remoteSelect.js`: memilih satu dari beberapa remote, dan susunan gamepad standar

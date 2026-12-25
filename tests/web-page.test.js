@@ -27,3 +27,9 @@ test('berkas huruf di style.css ada di repo', () => {
   assert.equal(fonts.length, 5);
   for (const f of fonts) assert.ok(existsSync(new URL(`../web/${f}`, import.meta.url)), f);
 });
+
+test('halaman pilihan arena: id unik dan semua id yang dipakai kode ada', () => {
+  const page = read('arena.html'), have = [...page.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(have).size, have.length);
+  for (const [, id] of read('arena-preview.js').matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(have.includes(id), `#${id} tidak ada`);
+});

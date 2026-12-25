@@ -31,13 +31,14 @@
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
 - Main bareng (sesi 040-043): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua dan jeda jaringan di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. Di jaringan tiruan antar rumah gambar teman tertinggal 76 ms tanpa macet (sesi 043). `npm test`: 139 tes lulus.
 - Tembok (sesi 044): bawaannya padat, bisa dibuat tembus pandang di Pengaturan > Misi; kamera pengikut maju atau naik bila terhalang. `npm test`: 143 tes lulus.
+- Pilihan arena (sesi 045): 10 usulan layout di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`, ditampilkan di `web/arena.html`. MENUNGGU ACC pemilik, belum dipakai simulator. `npm test`: 158 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).
 - Frame dan prop 5 inch (kisaran 51xx), motor F60 Pro 1950KV, DJI O4 Lite, Matek 3901-L0X (PMW3901 + VL53L0X via MSP) + SPL06, mode Angle + NAV ALTHOLD / SURFACE, radio TX16S (Arm = SA, Kill = SB).
 - Mekanisme payload: mesin penarik + hook untuk semua payload (sesi 022-023); variabel waktu (`t_pickup` / `t_drop`) masih ada sebagai cara lama.
-- Aturan mengacu booklet v1.0.
+- Aturan mengacu booklet v1.0; v2.1 (22 Des 2026) sudah terbit dan belum diikuti simulator, kecuali pilihan arena (log 045).
 - Frame arena.json: x ke kanan, y ke atas, z ke atas; NED: N = y, E = x, D = -z. Koordinat dinding/zona = estimasi dari gambar booklet (tidak berskala).
 - Kode: JS ESM tanpa dependensi, Node 22+, uji dengan `node:test`. State fisika berupa array datar (`IDX` di `drone.js`).
 - Pilot virtual (G-9, M5.5): output stick PWM ke `FlightController`, mulai mode Angle, Acro menyusul.
@@ -45,6 +46,8 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
+- Pilihan arena: pemilik menandai ACC/Revisi di `web/arena.html` (`node serve.js`, lalu `http://localhost:8080/web/arena.html`). Setelah ACC, tambah pilihan arena di Pengaturan simulator dan main bareng.
+- Sesuaikan simulator dengan booklet v2.1: carrier maks 200 g, payload dilepas satu per satu, aturan ganti baterai (log 045).
 - Main bareng: pemilik mencoba dengan teman di dua laptop dan dua jaringan; laporkan jeda jaringan (kanan atas) dan kelancaran gambar.
 0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
 1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
@@ -53,4 +56,4 @@
 4. Konfirmasi arti "6 payload" dan `t_pickup`/`t_drop` (estimasi 5 s / 2 s).
 5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai (CNHL & EVE 50PL), tipe prop, uji jatuh payload.
 6. Kalibrasi fisika: massa drone, prop, dan bell; varian motor dan merek prop; log blackbox hover, melaju, dan yaw penuh. Kendali tertunda: dynamic gyro notch, D-boost, rc smoothing.
-7. Konfirmasi booklet v2.0 dan arah putar prop drone asli (tanda yaw). Format pesanan serving counter, tinggi dinding, letak net: TBD.
+7. Arah putar prop drone asli (tanda yaw). Format pesanan serving counter, tinggi dinding, letak net: TBD.
