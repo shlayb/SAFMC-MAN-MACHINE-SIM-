@@ -4,8 +4,8 @@
 // Port dari sim.js milik pemilik (mesin penarik 12 payload). Bedanya: unit terbang bukan bagian modul ini;
 // pose unit datang dari physics/drone.js dan modul ini mengembalikan gaya + momen reaksinya.
 // Kerangka: mesin, Z ke atas, SI (geometri konfigurasi dalam mm). Kuaternion benda [x, y, z, w].
-// Bola foam saling bersentuhan saat tergantung (kontak bola-bola). Belum dimodelkan: angin baling-baling,
-// tabrakan antar beanbag/kubus, dinding arena. Modul murni, deterministik.
+// Bola foam saling bersentuhan saat tergantung (kontak bola-bola). Tembok dan batas lapangan menahan payload (setWalls).
+// Belum dimodelkan: angin baling-baling, tabrakan antar beanbag/kubus. Modul murni, deterministik.
 
 const RAD = Math.PI / 180;
 const mm = 0.001;
@@ -98,7 +98,8 @@ export class HookServos {
 export class HookRig {
   /**
    * cfg: isi data/winch.json; servos: HookServos bersama.
-   * specs: [{ type, g, side, yawDeg, dirDeg, travelMm, massKg, inertiaBoxMm, com, loop: [[x,y,z]..], pts, nFloor, nShell }]
+   * specs: [{ type, g, side, yawDeg, dirDeg, travelMm, massKg, inertiaBoxMm, com, loop: [[x,y,z]..], pts, nFloor, nShell,
+   *   restitution, wallFriction }] (dua terakhir hanya untuk tembok)
    */
   constructor(cfg, servos, specs, g = 9.80665) {
     this.g = g;
@@ -134,10 +135,11 @@ export class HookRig {
       const loc = (p) => [(p[0] - s.com[0]) * mm, (p[1] - s.com[1]) * mm, (p[2] - s.com[2]) * mm];
       const [a, b, c] = s.inertiaBoxMm.map((v) => v * mm), m = s.massKg;
       const cs = s.pts.map(loc), lp = s.loop.map(loc);
-      const mid = lp.reduce((q, v) => add(q, v), [0, 0, 0]).map((v) => v / lp.length);
+      const mid = lp.reduce((q, v) => add(q, v), [0, 0, 0]).map((v) => v / lp.length), outline = [...cs, ...lp];
       return {
         ...s, m, I: [(m / 12) * (b * b + c * c), (m / 12) * (a * a + c * c), (m / 12) * (a * a + b * b)], hook: 0,
-        dyn: false, asleep: false, on: false, near: false, floor: false, force: 0, rest: 0,
+        dyn: false, asleep: false, on: false, near: false, floor: false, onWall: false, force: 0, rest: 0,
+        outline, outR: Math.max(...outline.map((v) => hyp(v[0], v[1], v[2]))),
         p: [0, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], R: quatMatXYZW([0, 0, 0, 1]),
         lp, lw: lp.map(() => [0, 0, 0]), cs, mid,
         ballC: s.ball ? loc(s.ball.center) : null, ballR: s.ball ? s.ball.radiusMm * mm : 0, ext: [0, 0, 0], extT: [0, 0, 0],
@@ -146,7 +148,15 @@ export class HookRig {
     });
     this.F = [0, 0, 0];
     this.T = [0, 0, 0];
+    this.walls = null;
   }
+
+  /**
+   * Tembok padat dan batas lapangan, di kerangka mesin (m).
+   * list: [{ a: ujung [x, y], u: arah [x, y] satuan, n: tegak lurusnya, len }]; half: setengah tebal; height: tinggi tembok;
+   * bounds: [{ n: arah ke dalam lapangan [x, y], c }] dengan n . p >= c di dalam lapangan, berlaku di semua ketinggian.
+   */
+  setWalls(walls) { this.walls = walls; }
 
   /** Letakkan carrier di railnya (kinematik); left = jarak (mm) yang masih harus ditarik sampai pusat. */
   place(b, left) {
@@ -155,7 +165,7 @@ export class HookRig {
     b.q = [0, 0, Math.sin((b.yawDeg * RAD) / 2), Math.cos((b.yawDeg * RAD) / 2)];
     b.R = quatMatXYZW(b.q);
     b.v = [0, 0, 0]; b.w = [0, 0, 0];
-    b.dyn = b.asleep = b.on = b.near = b.floor = false;
+    b.dyn = b.asleep = b.on = b.near = b.floor = b.onWall = false;
     b.force = b.rest = 0;
   }
 
@@ -325,12 +335,82 @@ export class HookRig {
 
     // 3. Hambatan udara dan redaman isi beanbag, lalu integrasi (Euler semi-implisit)
     const sp = hyp(v[0], v[1], v[2]), kd = K.air_drag_quadratic * sp + K.air_drag_linear;
-    const im = h / b.m;
+    const im = h / b.m, from = [p[0], p[1], p[2]];
     v[0] += (fx - kd * v[0]) * im; v[1] += (fy - kd * v[1]) * im; v[2] += (fz - kd * v[2]) * im;
     p[0] += v[0] * h; p[1] += v[1] * h; p[2] += v[2] * h;
     const ka = K.angular_damping;
     this.spin(b, [tx - ka * w[0], ty - ka * w[1], tz - ka * w[2]], h);
-    b.rest = b.floor && hyp(v[0], v[1], v[2]) < 0.05 && hyp(w[0], w[1], w[2]) < 0.6 ? b.rest + h : 0;
+    b.onWall = false;
+    if (this.walls) this.wallContacts(b, from);
+    b.rest = (b.floor || b.onWall) && hyp(v[0], v[1], v[2]) < 0.05 && hyp(w[0], w[1], w[2]) < 0.6 ? b.rest + h : 0;
+  }
+
+  /**
+   * Tahan benda b di luar tembok. Memakai impuls dan koreksi posisi, bukan pegas seperti lantai: pada lemparan cepat pegas
+   * selunak itu amblas hampir setebal tembok. from: titik berat sebelum langkah ini, penentu dari sisi mana benda datang.
+   * Langkah 1 ms dan tebal 8 cm menahan benda sampai sekitar 80 m/s.
+   */
+  wallContacts(b, from) {
+    const { list, half, height, bounds } = this.walls, p = b.p, r = b.outR;
+    let pts = null; // titik benda terhadap titik beratnya, dihitung hanya bila dekat tembok
+    const solve = (faces, inside) => {
+      pts ??= b.outline.map((l) => rot(b.R, l));
+      for (const f of faces) { f.max = f.sum = 0; f.r = [0, 0, 0]; }
+      for (const q of pts) {
+        const x = p[0] + q[0], y = p[1] + q[1], z = p[2] + q[2];
+        if (!inside(x, y, z)) continue;
+        // keluar lewat muka yang paling dekat
+        let best = null, dep = Infinity;
+        for (const f of faces) { const d = f.c - (f.n[0] * x + f.n[1] * y + f.n[2] * z); if (d < dep) { dep = d; best = f; } }
+        if (!(dep > 0)) continue;
+        best.max = Math.max(best.max, dep);
+        best.sum += dep;
+        for (let k = 0; k < 3; k++) best.r[k] += dep * q[k];
+      }
+      for (const f of faces) {
+        if (!f.max) continue;
+        this.pushOut(b, f.n, f.max, mul(f.r, 1 / f.sum));
+        if (f.n[2]) b.onWall = true;
+      }
+    };
+
+    for (const w of p[2] - r < height ? list : []) {
+      const at = (x, y) => [(x - w.a[0]) * w.n[0] + (y - w.a[1]) * w.n[1], (x - w.a[0]) * w.u[0] + (y - w.a[1]) * w.u[1]];
+      const [s, t] = at(p[0], p[1]);
+      if (Math.abs(s) > half + r || t < -r || t > w.len + r) continue;
+      // hanya muka yang terlihat dari posisi sebelumnya, supaya benda tidak pernah didorong keluar di sisi seberang
+      const [s0, t0] = at(from[0], from[1]), g = s0 < 0 ? -1 : 1, faces = [];
+      const na = w.n[0] * w.a[0] + w.n[1] * w.a[1], ua = w.u[0] * w.a[0] + w.u[1] * w.a[1];
+      if (from[2] >= height) faces.push({ n: [0, 0, 1], c: height });
+      if (t0 < 0) faces.push({ n: [-w.u[0], -w.u[1], 0], c: -ua });
+      if (t0 > w.len) faces.push({ n: [w.u[0], w.u[1], 0], c: ua + w.len });
+      if (Math.abs(s0) >= half || !faces.length) faces.push({ n: [g * w.n[0], g * w.n[1], 0], c: g * na + half });
+      solve(faces, (x, y, z) => {
+        if (z >= height) return false;
+        const [d, e] = at(x, y);
+        return Math.abs(d) < half && e > 0 && e < w.len;
+      });
+    }
+    for (const w of bounds) if (w.n[0] * p[0] + w.n[1] * p[1] - w.c < r) solve([{ n: [w.n[0], w.n[1], 0], c: w.c }], () => true);
+  }
+
+  /** Geser benda keluar sejauh dep searah n, lalu pantulkan dan gesek kecepatannya di titik sentuh r (terhadap titik berat). */
+  pushOut(b, n, dep, r) {
+    for (let k = 0; k < 3; k++) b.p[k] += n[k] * dep;
+    const turn = (d) => { const a = unrot(b.R, cross(r, d)); return rot(b.R, [a[0] / b.I[0], a[1] / b.I[1], a[2] / b.I[2]]); };
+    const invMass = (d) => 1 / b.m + dot(cross(turn(d), r), d);
+    const push = (d, j) => {
+      const dw = turn(d);
+      for (let k = 0; k < 3; k++) { b.v[k] += (j / b.m) * d[k]; b.w[k] += j * dw[k]; }
+    };
+    const vn = dot(add(b.v, cross(b.w, r)), n);
+    if (vn >= 0) return;
+    const jn = (-(1 + (vn < -0.2 ? b.restitution ?? 0 : 0)) * vn) / invMass(n); // sentuhan pelan tidak memantul
+    push(n, jn);
+    const v = add(b.v, cross(b.w, r)), t = sub(v, mul(n, dot(v, n))), tl = hyp(t[0], t[1], t[2]);
+    if (tl < 1e-6) return;
+    const d = mul(t, 1 / tl);
+    push(d, -Math.min((b.wallFriction ?? 0) * jn, tl / invMass(d)));
   }
 
   spin(b, T, h) {
@@ -338,6 +418,14 @@ export class HookRig {
     w[0] += (h * (t[0] - (I[2] - I[1]) * wy * wz)) / I[0];
     w[1] += (h * (t[1] - (I[0] - I[2]) * wz * wx)) / I[1];
     w[2] += (h * (t[2] - (I[1] - I[0]) * wx * wy)) / I[2];
+    if (hyp(wx, wy, wz) * h > 0.05) {
+      // Suku giroskopik tidak menambah energi, tetapi langkah Euler menambahnya; pada putaran cepat (habis membentur tembok)
+      // selisih itu tumbuh tanpa batas, jadi energinya dikembalikan ke nilai sebelum suku giroskopik.
+      const g = [w[0] - (h * t[0]) / I[0], w[1] - (h * t[1]) / I[1], w[2] - (h * t[2]) / I[2]];
+      const energy = (a, c, e) => I[0] * a * a + I[1] * c * c + I[2] * e * e;
+      const k = Math.sqrt(energy(wx, wy, wz) / energy(g[0], g[1], g[2])) - 1;
+      for (let i = 0; i < 3; i++) w[i] += k * g[i];
+    }
     b.w = rot(b.R, w);
     const [x, y, z, s] = b.q, [a, c, e] = b.w, k = h / 2;
     const q = [x + k * (a * s + c * z - e * y), y + k * (c * s + e * x - a * z), z + k * (e * s + a * y - c * x), s - k * (a * x + c * y + e * z)];

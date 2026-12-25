@@ -18,6 +18,7 @@
   - `npm test`: 63 tes lulus.
 - Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Tembok (sesi 038): beanbag, bola, dan kubus dari mesin penarik sekarang tertahan tembok dan batas lapangan, saat dilempar maupun tergantung (`wallContacts` di `src/physics/hookRig.js`). Pantulan dan gesekannya ESTIMASI. `npm test`: 114 tes lulus.
 - Fisika P1 sampai P3 (sesi 037): motor listrik cocok dengan uji pabrikan F60 Pro, drag, ground effect, propwash, baterai yang bisa habis, noise gyro dan LiDAR dengan filter INAV, benturan dinding yang memutar drone, `tpa_breakpoint` 1200. Perbandingan dengan POLOT ada di log yang sama. `npm test`: 108 tes lulus.
 - Yaw (sesi 036-037): ayunan setelah yaw 0,6 s. Yaw penuh menaikkan drone ~7 m karena PID yaw jenuh; tunggu log blackbox.
 - Kanal remote (sesi 035): browser membagi kanal menjadi sumbu dan tombol; jendela kalibrasi menampilkan keduanya. Remote pemilik terbaca 7 sumbu, sebab pastinya TBD.

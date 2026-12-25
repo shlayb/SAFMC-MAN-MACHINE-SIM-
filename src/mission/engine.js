@@ -94,7 +94,7 @@ export class MissionEngine {
       allowExcessPickup: opts.allowExcessPickup ?? false,
       worldOpts: opts.worldOpts ?? {},
     };
-    this.winch = opts.winch ? new WinchSystem(arena, opts.winch, missionCfg) : null;
+    this.winch = opts.winch ? new WinchSystem(arena, opts.winch, missionCfg, this.opts.worldOpts) : null;
     if (this.winch) this.opts.worldOpts = { ...this.opts.worldOpts, floorZM: this.winch.gearZ, softFloor: true };
     this.payloadSpecs = new Map(missionCfg.payloads.map((p) => [p.id, p]));
     this.ordersInput = opts.orders ?? null;
