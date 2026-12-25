@@ -11,6 +11,7 @@ import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/m
 import { VirtualPilot, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
 import { runMissionEpisodeAsync, aggregateAndRank, formatSweepCsv, BATTERY_PRESETS } from '../src/analysis/benchmark.js';
 import { flyingUnitItem } from '../src/world/winch.js';
+import { SensorModel } from '../src/physics/disturbances.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { WinchVisuals } from './winch3d.js';
 import { Remote } from './remote.js';
@@ -100,7 +101,7 @@ let armSw = false, killSw = false, linkLoss = false;
 let kbThrottle = 1000;
 let resultShown = false;
 
-let cfg, activeControl, baseMassItems, fc, mission, pilot, x;
+let cfg, activeControl, baseMassItems, fc, sensors, mission, pilot, x;
 let mahUsed = 0, stepCount = 0, pilotOut = null, out = null, sticks = null;
 let csvRows = [];
 
@@ -131,7 +132,8 @@ function buildActivePhysics(s) {
   c.mass = computeDynamicMass(baseMassItems, []);
   c.battery.capacityAh = s.capacityAh;
   c.battery.rInt = s.rInt;
-  c.motor.tauM = s.tauM;
+  c.motor.rotorInertia = s.rotorInertiaGcm2 * 1e-7;
+  if (s.useWinch) c.aero.cdA = winchCfg.flying_unit.cda_m2.value;
   return c;
 }
 
@@ -149,6 +151,7 @@ function rebuildArenaWalls(wallHeightM) {
 
 function resetDroneAtLaunchpad() {
   fc = new FlightController(activeControl, DT);
+  sensors = new SensorModel(activeControl.sensor, { seed: settings.pilotSeed, scale: settings.noiseScale });
   x = initialState({ p: arenaToNed([...arena.launchpad_start.pos, mission.floorZM]) });
   cfg.mass = computeDynamicMass(baseMassItems, []);
   kbThrottle = 1000;
@@ -741,18 +744,13 @@ function frame(now) {
         pilotOut = null;
       }
 
-      out = fc.step(rcIn, {
-        q: x.slice(IDX.q, IDX.q + 4),
-        w: x.slice(IDX.w, IDX.w + 3),
-        p: x.slice(IDX.p, IDX.p + 3),
-        v: x.slice(IDX.v, IDX.v + 3),
-      });
+      out = fc.step(rcIn, sensors.read(x, DT));
       const prevX = x;
-      x = step(x, { throttle: out.throttle, wind: windNed, ...mission.externalLoad }, cfg, DT);
-      const pwr = powerState(x, cfg);
+      x = step(x, { throttle: out.throttle, wind: windNed, wake: sensors.wakeSignal(DT), ...mission.externalLoad }, cfg, DT);
+      const pwr = powerState(x, cfg, out.throttle);
       mahUsed += (pwr.I * DT * 1000) / 3600;
 
-      const mRes = mission.step(prevX, x, DT, { ...act, armed: out.armed, cgBodyM: cfg.mass.c });
+      const mRes = mission.step(prevX, x, DT, { ...act, armed: out.armed, cgBodyM: cfg.mass.c, mass: cfg.mass });
       x = mRes.state;
       if (mRes.massChanged) {
         cfg.mass = computeDynamicMass(baseMassItems, mission.carried);
@@ -811,7 +809,7 @@ function frame(now) {
   placeLabels();
 
   // Perbarui OSD
-  const pwr = powerState(x, cfg);
+  const pwr = powerState(x, cfg, out.throttle);
   const sum = mission.summary();
   $('hud-time').textContent = fmtTime(sum.timeS);
   $('hud-score').textContent = String(sum.score);

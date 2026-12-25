@@ -75,6 +75,7 @@
   "flying_unit": {
     "mass_kg": { "value": 1.0, "source": "estimasi", "ref": "drone + baterai + corong + 6 servo + 6 hook, BELUM DITIMBANG" },
     "inertia_kgm2": { "value": [0.007, 0.007, 0.011], "source": "estimasi", "ref": "sumbu FRD, belum diukur" },
+    "cda_m2": { "value": [0.018, 0.018, 0.025], "source": "estimasi", "ref": "Luas hambat udara sumbu FRD: frame + corong segi enam (apotema 69 mm, tinggi 90 mm) + hook. Belum diukur; drag rotor terpisah di src/data/synthetic.js" },
     "cad_forward_deg": { "value": -90, "source": "estimasi", "ref": "Arah hidung drone pada sumbu CAD. -90 = sisi -y, karena XT60 ada di sisi +y (belakang). Konfirmasi pemilik." },
     "parked_height_mm": { "value": 140, "source": "keputusan", "ref": "tinggi origin unit saat corong menutup TOP BASE" },
     "gear_height_mm": { "value": 106, "source": "estimasi", "ref": "origin ke bibir bawah corong (140 - 34 mm): tinggi origin saat mendarat di lantai datar" }

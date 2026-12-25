@@ -102,7 +102,7 @@ for (const [id, kind] of [['T-07a', 'kill'], ['T-07b', 'linkloss']]) {
     let firstStopStep = null;
     const { log } = sim({
       cfg,
-      T: 1.4,
+      T: 2.5, // ESC mati: rotor hanya direm udara dan gesekan, jadi butuh sekitar 1 detik untuk berhenti
       inputFn: (t) => (t >= tTrig ? (kind === 'kill' ? { kill: true } : { linkOk: false }) : {}),
       onStep: (t, x, out) => {
         if (t >= tTrig) {

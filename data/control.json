@@ -190,8 +190,8 @@
       "tpa_rate": 20,
       "source": "inav",
       "ref": "docs/inav-diff-all-9.0.1.txt",
-      "note": "tpa_rate=20 di diff; tpa_breakpoint belum dibaca",
-      "tpa_breakpoint": 1500,
+      "note": "tpa_rate dan tpa_breakpoint dari diff",
+      "tpa_breakpoint": 1200,
       "dynPID_on_yaw": false
     },
     "pid_iterm_limit_percent": {
@@ -206,10 +206,17 @@
     }
   },
   "filters_hz": {
+    "gyro_anti_aliasing_lpf": {
+      "value": 250,
+      "type": "PT1",
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default, tidak ada di diff)"
+    },
     "gyro_lpf": {
       "value": 110,
       "source": "inav",
-      "ref": "docs/inav-diff-all-9.0.1.txt"
+      "ref": "docs/inav-diff-all-9.0.1.txt",
+      "type": "PT1"
     },
     "gyro_filter_mode": {
       "value": "STATIC",
@@ -238,6 +245,16 @@
       "value": 1.447,
       "source": "inav",
       "ref": "docs/inav-diff-all-9.0.1.txt"
+    },
+    "smith_predictor_strength": {
+      "value": 0.5,
+      "source": "inav",
+      "ref": "docs/Settings.md 9.0.1 (default), dibaca lewat ringkasan, belum dari teks aslinya"
+    },
+    "smith_predictor_lpf": {
+      "value": 50,
+      "source": "inav",
+      "ref": "sama dengan smith_predictor_strength"
     },
     "iterm_relax_rp": {
       "value": 15,
@@ -348,20 +365,25 @@
     }
   },
   "sensor": {
-    "gyro_delay_s": {
-      "value": 0,
-      "source": "estimasi",
-      "ref": "PRD 7.7: default 0, bisa diatur"
+    "gyro_noise_mdps_rthz": {
+      "value": 3.8,
+      "source": "datasheet",
+      "ref": "ICM-42605 (gyro FC menurut diff all), Gyro Rate Noise di halaman produk TDK"
     },
-    "gyro_noise_dps": {
-      "value": 0,
+    "gyro_vibration_dps": {
+      "value": 4,
       "source": "estimasi",
-      "ref": "PRD 7.7: default 0, bisa diatur"
+      "ref": "Getaran gyro dari satu rotor pada putaran acuan, sebelum filter; sebanding kuadrat putaran. Ganti dengan log blackbox."
+    },
+    "gyro_vibration_ref_rads": {
+      "value": 3300,
+      "source": "datasheet",
+      "ref": "putaran gas penuh F60 Pro, sekitar 31.400-32.000 rpm"
     },
     "baro_noise_m": {
       "value": 0.03,
       "source": "estimasi",
-      "note": "Noise tipikal SPL06 barometer ruangan; bisa diatur (0 untuk ideal)."
+      "note": "Noise tipikal SPL06 di ruangan. Belum dipakai: ALTHOLD masih membaca ketinggian sebenarnya."
     },
     "lidar_3901_max_range_m": {
       "value": 2.0,
@@ -372,6 +394,21 @@
       "value": 35,
       "source": "estimasi",
       "note": "Batas kemiringan agar bacaan AGL VL53L0X tetap dipercaya."
+    },
+    "lidar_noise_ratio": {
+      "value": 0.03,
+      "source": "datasheet",
+      "ref": "VL53L0X: simpangan 3-4% di dalam ruangan, target putih"
+    },
+    "lidar_rate_hz": {
+      "value": 30,
+      "source": "estimasi",
+      "ref": "VL53L0X sekitar 33 ms per bacaan"
+    },
+    "lidar_fusion_per_s": {
+      "value": 3.5,
+      "source": "estimasi",
+      "ref": "Bobot bacaan LiDAR pada estimator ketinggian; mendekati inav_w_z_surface_p, belum diperiksa di source"
     },
     "opflow_scale": {
       "value": 9.148,

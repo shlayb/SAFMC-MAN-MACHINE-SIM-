@@ -10,6 +10,7 @@ import { arenaToNed } from '../world/arena.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../mission/engine.js';
 import { VirtualPilot } from '../pilot/virtualPilot.js';
 import { flyingUnitItem } from '../world/winch.js';
+import { SensorModel } from '../physics/disturbances.js';
 
 export const BATTERY_PRESETS = {
   synth_1500: { label: 'Sintetis 6S 1500mAh (default)', cellsSeries: 6, capacityAh: 1.5, rInt: 0.02, massDeltaKg: 0.0, source: 'sintetis' },
@@ -33,6 +34,7 @@ function makeSimPhysics(batteryKey = 'synth_1500', winch = null, baseMassKg = wi
   cfg.battery.cellsSeries = pr.cellsSeries;
   cfg.battery.capacityAh = pr.capacityAh;
   cfg.battery.rInt = pr.rInt;
+  if (winch) cfg.aero.cdA = winch.flying_unit.cda_m2.value;
   return { cfg, baseItems };
 }
 
@@ -51,6 +53,7 @@ function setupEpisode(opts) {
     orders = createServingOrders({ preset: 'balanced' }),
     maxSimTimeS = missionCfg.timing.mission_s.value,
     human = {},
+    noiseScale = 1, // noise sensor: 0 = sempurna, 1 = sesuai data/control.json
     winch = null, // isi data/winch.json: beanbag diambil mesin penarik + hook, bukan t_pickup
   } = opts;
 
@@ -64,6 +67,7 @@ function setupEpisode(opts) {
   const { cfg, baseItems } = makeSimPhysics(battery, winch);
   const hoverSol = hoverSolution(cfg, 1.0);
   const fc = new FlightController(ctl, DT);
+  const sensors = new SensorModel(ctl.sensor, { seed, scale: noiseScale });
   const mission = new MissionEngine(arena, missionCfg, {
     capacity,
     tPickupS,
@@ -89,7 +93,7 @@ function setupEpisode(opts) {
   }, 0);
 
   return {
-    DT, PILOT_DIV, cfg, baseItems, fc, mission, pilot,
+    DT, PILOT_DIV, cfg, baseItems, fc, sensors, mission, pilot,
     x: x0, pOut: null, mahUsed: 0, maxSpeed: 0, crashed: false, crashReason: null,
     totalSteps: Math.round(maxSimTimeS / DT), stepIdx: 0,
     meta: { strategy, capacity, battery, altMode, seed, maxScore },
@@ -97,7 +101,7 @@ function setupEpisode(opts) {
 }
 
 function advanceEpisodeChunk(st, maxSteps) {
-  const { DT, PILOT_DIV, cfg, baseItems, fc, mission, pilot } = st;
+  const { DT, PILOT_DIV, cfg, baseItems, fc, sensors, mission, pilot } = st;
   const end = Math.min(st.totalSteps, st.stepIdx + maxSteps);
   for (; st.stepIdx < end; st.stepIdx++) {
     if (st.stepIdx % PILOT_DIV === 0 || !st.pOut) {
@@ -107,21 +111,16 @@ function advanceEpisodeChunk(st, maxSteps) {
         if (sw.ok) st.x[IDX.soc] = 1.0;
       }
     }
-    const fcOut = fc.step(st.pOut.rc, {
-      q: st.x.slice(IDX.q, IDX.q + 4),
-      w: st.x.slice(IDX.w, IDX.w + 3),
-      p: st.x.slice(IDX.p, IDX.p + 3),
-      v: st.x.slice(IDX.v, IDX.v + 3),
-    });
+    const fcOut = fc.step(st.pOut.rc, sensors.read(st.x, DT));
     const prevX = st.x;
-    st.x = step(st.x, { throttle: fcOut.throttle, ...mission.externalLoad }, cfg, DT);
+    st.x = step(st.x, { throttle: fcOut.throttle, wake: sensors.wakeSignal(DT), ...mission.externalLoad }, cfg, DT);
     if (st.stepIdx % 20 === 0) {
-      const pwr = powerState(st.x, cfg);
+      const pwr = powerState(st.x, cfg, fcOut.throttle);
       st.mahUsed += (pwr.I * DT * 20 * 1000) / 3600;
       const spd = Math.hypot(st.x[3], st.x[4], st.x[5]);
       if (spd > st.maxSpeed) st.maxSpeed = spd;
     }
-    const mRes = mission.step(prevX, st.x, DT, { ...st.pOut.actions, armed: fcOut.armed, cgBodyM: cfg.mass.c });
+    const mRes = mission.step(prevX, st.x, DT, { ...st.pOut.actions, armed: fcOut.armed, cgBodyM: cfg.mass.c, mass: cfg.mass });
     st.x = mRes.state;
     if (mRes.massChanged) {
       cfg.mass = computeDynamicMass(baseItems, mission.carried);

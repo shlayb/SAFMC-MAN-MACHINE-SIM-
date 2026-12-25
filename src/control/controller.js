@@ -8,6 +8,7 @@ import { LevelController, attitudeInav } from './level.js';
 import { Mixer } from './mixer.js';
 import { AltitudeController } from './althold.js';
 import { RateLimit } from './filters.js';
+import { GyroFilter } from './gyroFilter.js';
 
 const R2D = 180 / Math.PI;
 const AXIS_ACCEL_MIN_LIMIT = 50; // pid.h: batas percepatan sekecil ini atau kurang tidak dipakai
@@ -21,6 +22,8 @@ export class FlightController {
     this.level = new LevelController(cfg, dT);
     this.mixer = new Mixer(cfg);
     this.althold = new AltitudeController(cfg, this.mixer.idle, this.mixer.maxThrottle);
+    this.gyroFilter = new GyroFilter(cfg, dT);
+    this.acro = [0, 0, 0]; // target rate dari stick pada loop terakhir, dipakai filter Kalman
     this.rc = cfg.rc;
     const rp = cfg.rc.rate_accel_limit_roll_pitch_dps2.value;
     this.accelLimit = [rp, rp, cfg.rc.rate_accel_limit_yaw_dps2.value].map((v) => (v > AXIS_ACCEL_MIN_LIMIT ? v : 0));
@@ -64,18 +67,23 @@ export class FlightController {
     this.pid.reset();
     this.level.reset();
     this.accelFilter.forEach((f) => f.reset());
+    this.acro = [0, 0, 0];
     this.althold.reset();
   }
 
   /**
    * input: { roll, pitch, yaw, throttle (us 1000..2000), arm (SA bool), kill (SB bool), linkOk (bool),
    *          mode: 'acro'|'angle'|'horizon', altMode?: 'off'|'althold'|'surface' }
-   * state: { q: [w,x,y,z], w: [wx,wy,wz] rad/s body FRD, p?: [N,E,D], v?: [vN,vE,vD] }
+   * state: { q: [w,x,y,z], w: [wx,wy,wz] rad/s body FRD (gyro mentah), p?: [N,E,D], v?: [vN,vE,vD],
+   *          range?: { aglM, fresh, dt } bacaan LiDAR (physics/disturbances.js); tanpa ini LiDAR dianggap sempurna }
    */
   step(input, state) {
     const rc = this.rc;
     const dbRP = rc.deadband.value, dbY = rc.yaw_deadband.value;
     const throttleLow = input.throttle < rc.min_check.value;
+
+    // --- gyro (FRD rad/s) -> dps tanda INAV, lalu filter; tetap berjalan saat disarm seperti di FC ---
+    const gyro = this.gyroFilter.step([state.w[0] * R2D, -state.w[1] * R2D, -state.w[2] * R2D], this.acro);
 
     // --- arming, kill, link loss ---
     if (input.kill) { if (this.armed) this.disarm('kill'); this.needSwitchCycle = true; }
@@ -107,7 +115,7 @@ export class FlightController {
 
     if (altMode === 'althold' || altMode === 'surface') {
       const thrMid = this.throttleCommand(1500);
-      this.throttleCmd = this.althold.step(altMode, rawThrCmd, thrMid, throttleLow, altM, velMps, state.q, this.dT);
+      this.throttleCmd = this.althold.step(altMode, rawThrCmd, thrMid, throttleLow, altM, velMps, state.q, this.dT, state.range);
     } else {
       if (this.althold.activeMode !== 'off') this.althold.reset(altM * 100, velMps * 100);
       this.throttleCmd = rawThrCmd;
@@ -119,6 +127,7 @@ export class FlightController {
       rcCommandToRate(rcPitch, rc.rate_pitch_x10dps.value),
       rcCommandToRate(rcYaw, rc.rate_yaw_x10dps.value),
     ];
+    this.acro = acro;
     let target = acro;
     if (input.mode === 'angle' || input.mode === 'horizon') {
       const lv = this.level.step({ roll: rcRoll, pitch: rcPitch }, acro, attitudeInav(state.q), input.mode === 'horizon');
@@ -127,9 +136,6 @@ export class FlightController {
 
     // pidApplySetpointRateLimiting: setelah level, sebelum PID
     target = target.map((v, a) => this.accelFilter[a].apply(v, this.accelLimit[a], this.dT));
-
-    // --- gyro (FRD rad/s) -> dps tanda INAV ---
-    const gyro = [state.w[0] * R2D, -state.w[1] * R2D, -state.w[2] * R2D];
 
     // THROTTLE_THRESHOLD: throttle rendah & airmode belum aktif -> motor stop, I direset
     // Saat SURFACE / ALTHOLD aktif dengan throttle di atas idle, biarkan kontroler Z bekerja

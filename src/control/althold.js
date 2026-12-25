@@ -71,6 +71,7 @@ export class AltitudeController {
     this.maxTerrainFollowAltCm = ah.max_terrain_follow_alt_cm?.value ?? 100;
     this.lidarMaxRangeM = cfg.sensor?.lidar_3901_max_range_m?.value ?? 2.0;
     this.lidarMaxTiltDeg = cfg.sensor?.lidar_3901_max_tilt_deg?.value ?? 35;
+    this.lidarFusion = cfg.sensor?.lidar_fusion_per_s?.value ?? 3.5;
 
     this.thrFilter = new Pt1();
     this.dFilter = new Pt1();
@@ -93,6 +94,7 @@ export class AltitudeController {
     this.dFilter.reset(0);
     this.rcAdjustment = this.hoverThr;
     this.accDt = 0;
+    this.aglEstCm = null;
     this.lidar = { trusted: true, aglCm: currentAltCm, slantRangeM: currentAltCm / 100, tiltDeg: 0 };
   }
 
@@ -121,9 +123,10 @@ export class AltitudeController {
    * Jalankan satu langkah kontroler ketinggian.
    * mode: 'althold' | 'surface'
    * rcThrottle: rcCommand[THROTTLE] (us), altM: ketinggian sebenarnya (m, +atas), velMps: vz (+atas), q: kuaternion.
+   * range: bacaan LiDAR { aglM | null, fresh, dt }; tanpa ini LiDAR dianggap sempurna.
    * Mengembalikan throttle us terkompensasi [idleUs..maxThrottleUs].
    */
-  step(mode, rcThrottle, throttleMidUs, throttleLow, altM, velMps, q, dt) {
+  step(mode, rcThrottle, throttleMidUs, throttleLow, altM, velMps, q, dt, range = null) {
     const altCm = altM * 100;
     const velCms = velMps * 100;
 
@@ -132,6 +135,17 @@ export class AltitudeController {
     }
 
     this.lidar = readMatek3901Lidar(altM, q, this.lidarMaxRangeM, this.lidarMaxTiltDeg);
+    if (range) {
+      // estimator permukaan disederhanakan: ikuti kecepatan vertikal, lalu tarik pelan ke tiap bacaan baru
+      if (range.aglM === null) this.aglEstCm = null;
+      else if (this.aglEstCm === null) this.aglEstCm = range.aglM * 100;
+      else {
+        this.aglEstCm += velCms * dt;
+        if (range.fresh) this.aglEstCm += (range.aglM * 100 - this.aglEstCm) * Math.min(1, this.lidarFusion * range.dt);
+      }
+      this.lidar.trusted = this.aglEstCm !== null;
+      this.lidar.aglCm = this.aglEstCm;
+    }
 
     // 1. Proses input RC (adjustMulticopterAltitudeFromRCInput, navigation_multicopter.c:122)
     if (mode === 'surface') {

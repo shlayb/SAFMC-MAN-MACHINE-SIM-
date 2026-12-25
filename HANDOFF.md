@@ -18,15 +18,16 @@
   - `npm test`: 63 tes lulus.
 - Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
-- Yaw (sesi 036): inersia rotor 6e-6 kg m^2 (ESTIMASI) dan batas percepatan yaw INAV dipasang; ayunan setelah yaw turun dari 1,8 s ke 0,6 s. Belum: yaw penuh masih menaikkan drone ~3,7 m, dan `tpa_breakpoint` 1500 belum disamakan dengan drone (1200). `npm test`: 95 tes lulus.
+- Fisika P1 sampai P3 (sesi 037): motor listrik cocok dengan uji pabrikan F60 Pro, drag, ground effect, propwash, baterai yang bisa habis, noise gyro dan LiDAR dengan filter INAV, benturan dinding yang memutar drone, `tpa_breakpoint` 1200. Perbandingan dengan POLOT ada di log yang sama. `npm test`: 108 tes lulus.
+- Yaw (sesi 036-037): ayunan setelah yaw 0,6 s. Yaw penuh menaikkan drone ~7 m karena PID yaw jenuh; tunggu log blackbox.
 - Kanal remote (sesi 035): browser membagi kanal menjadi sumbu dan tombol; jendela kalibrasi menampilkan keduanya. Remote pemilik terbaca 7 sumbu, sebab pastinya TBD.
 - Remote lain (sesi 034): bisa pilih satu dari beberapa remote yang terhubung, gamepad standar langsung jalan, remote lain wajib dikalibrasi dulu (`src/control/remoteSelect.js`). Baru diuji dengan remote tiruan. `npm test`: 92 tes lulus.
-- Fisika drone cocok dengan 5 kasus uji NASA (`tests/nasa.test.js`, sesi 033). Motor, prop, dan drag belum divalidasi.
+- Fisika drone cocok dengan 5 kasus uji NASA (`tests/nasa.test.js`, sesi 033). Motor dan prop dicocokkan ke uji pabrikan (sesi 037); drag masih ESTIMASI.
 - `src/physics/drone.js` dirapikan, rumus sama (sesi 032). Skor satu seed peka pembulatan; bandingkan strategi dengan puluhan misi.
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
 - Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
-- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), filter gyro/Kalman/D-boost.
+- Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
 - Teknologi Three.js; kendali mengacu INAV 9.0.1 (d44f2cf6), tanpa SITL terpisah (`src/control` satu-satunya flight controller).
@@ -45,5 +46,5 @@
 3. Review `data/arena.json` terhadap layout tim.
 4. Konfirmasi arti "6 payload" dan `t_pickup`/`t_drop` (estimasi 5 s / 2 s).
 5. Data kalibrasi (M1.5): berat, wheelbase, thrust test, baterai (CNHL & EVE 50PL), tipe prop, uji jatuh payload.
-6. Fisika tertunda: batas arus ESC, `f(J_adv)`. Kendali tertunda: filter gyro, Kalman, D-boost, rc smoothing.
+6. Kalibrasi fisika: massa drone, prop, dan bell; varian motor dan merek prop; log blackbox hover, melaju, dan yaw penuh. Kendali tertunda: dynamic gyro notch, D-boost, rc smoothing.
 7. Konfirmasi booklet v2.0 dan arah putar prop drone asli (tanda yaw). Format pesanan serving counter, tinggi dinding, letak net: TBD.

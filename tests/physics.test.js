@@ -40,10 +40,10 @@ test('T-06 baterai: mAh terpakai = integral arus, tegangan turun saat beban', ()
   const u = { throttle: [0.6, 0.6, 0.6, 0.6] };
   let x = initialState();
   let charge = 0; // A s, trapezoid
-  let Iprev = powerState(x, cfg).I;
+  let Iprev = powerState(x, cfg, u.throttle).I;
   let minV = Infinity;
   x = run(x, u, cfg, 10, (xs) => {
-    const { V, I } = powerState(xs, cfg);
+    const { V, I } = powerState(xs, cfg, u.throttle);
     charge += 0.5 * (Iprev + I) * DT;
     Iprev = I;
     minV = Math.min(minV, V);
@@ -70,7 +70,7 @@ test('F-04 massProperties: CG dan inersia sumbu sejajar', () => {
 });
 
 test('Tanda torsi tiap motor sesuai tabel mixer PRD 6.4 (roll, pitch, yaw)', () => {
-  const cfg = makeCfg({ rotorInertia: 0 });
+  const cfg = makeCfg();
   const expected = [
     [-1, -1, -1], // M1
     [-1, +1, +1], // M2
@@ -80,8 +80,8 @@ test('Tanda torsi tiap motor sesuai tabel mixer PRD 6.4 (roll, pitch, yaw)', () 
   for (let i = 0; i < 4; i++) {
     const W = [0, 0, 0, 0];
     W[i] = 1500;
-    // rotorInertia = 0, jadi torsi hanya dari T dan Q; throttle tidak memengaruhi w'
-    const d = derivative(initialState({ W }), { throttle: [0, 0, 0, 0] }, cfg);
+    // motor harus didorong: rotor yang meluncur bebas (ESC mati) tidak memberi torsi reaksi ke badan
+    const d = derivative(initialState({ W }), { throttle: W.map((v) => (v ? 1 : 0)) }, cfg);
     const wdot = d.slice(IDX.w, IDX.w + 3);
     wdot.forEach((v, k) => assert.equal(Math.sign(v), expected[i][k], `M${i + 1} sumbu ${k}: ${v}`));
   }

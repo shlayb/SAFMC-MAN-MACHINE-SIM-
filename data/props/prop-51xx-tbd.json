@@ -1,12 +1,12 @@
 {
   "id": "prop-51xx-tbd",
   "name": "Propeller 5x4x3 (5 inch, 3 bilah)",
-  "status": "Bentuk dari CAD pemilik (5x4x3.STEP). Massa dan koefisien thrust masih TBD; salin file ini untuk prop lain yang dibandingkan [PRD 15.3].",
+  "status": "Bentuk dari CAD pemilik (5x4x3.STEP). Massa dihitung dari CAD, koefisien thrust dari uji pabrikan prop sejenis; salin file ini untuk prop lain yang dibandingkan [PRD 15.3].",
   "diameter_in": { "value": 5.13, "source": "datasheet", "ref": "diukur dari CAD 5x4x3.STEP: 130,2 mm" },
   "pitch_in": { "value": 4, "source": "keputusan", "ref": "dari nama prop 5x4x3; belum diverifikasi" },
   "blades": { "value": 3, "source": "datasheet", "ref": "CAD 5x4x3.STEP" },
-  "mass_kg": { "value": null, "source": "TBD" },
-  "kT": { "value": null, "source": "TBD", "note": "T = kT W^2 [PRD 6.3]; dari thrust test." },
-  "kQ": { "value": null, "source": "TBD", "note": "Q = kQ W^2." },
-  "advance_ratio_curve": { "value": null, "source": "TBD", "note": "f(J_adv); sementara f = 1 [PRD 6.3]." }
+  "mass_kg": { "value": 0.0041, "source": "estimasi", "ref": "volume CAD 5x4x3.STEP 3454 mm^3 x polikarbonat 1200 kg/m^3; timbang untuk memastikan" },
+  "kT": { "value": 1.64e-6, "source": "estimasi", "ref": "T = kT W^2, dicocokkan ke uji pabrikan F60PROV-LV + T5146-3 (data/motors/f60-pro-1950kv.json). Prop CAD pemilik ber-pitch 4, jadi nilai aslinya bisa lebih rendah." },
+  "kQ": { "value": 1.94e-8, "source": "estimasi", "ref": "Q = kQ W^2, sumber sama dengan kT." },
+  "advance_ratio_curve": { "value": null, "source": "TBD", "note": "f(J_adv). Simulator memakai garis lurus: thrust habis pada kecepatan maju pitch 4,6 inch per putaran (ESTIMASI)." }
 }

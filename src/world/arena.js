@@ -5,6 +5,8 @@
 //   Denah arena (data/arena.json): x ke kanan (Timur), y ke atas (Utara), z ke atas (m).
 //   Fisika world NED: p = [N, E, D] = [y, x, -z].
 
+import { quatToMatrix } from '../physics/math.js';
+
 export const DEFAULT_WORLD_PARAMS = {
   // Parameter belum ada di data/arena.json atau drone.json; diberi label estimasi.
   wallHeightM: { value: 2.0, source: 'estimasi', note: 'wall_height_m TBD di data/arena.json; sama dengan visual M4' },
@@ -13,6 +15,8 @@ export const DEFAULT_WORLD_PARAMS = {
   droneHalfHeightM: { value: 0.05, source: 'estimasi', note: 'tinggi bawah frame ke pusat' },
   floorCrashSpeedMps: { value: 4.5, source: 'estimasi', note: 'ambang benturan lantai = crash' },
   wallCrashSpeedMps: { value: 3.0, source: 'estimasi', note: 'ambang benturan dinding = crash' },
+  wallRestitution: { value: 0.25, source: 'estimasi', note: 'pantulan rangka pada dinding' },
+  wallFriction: { value: 0.3, source: 'estimasi', note: 'gesekan rangka atau prop pada dinding' },
   maxLandingTiltDeg: { value: 60, source: 'estimasi', note: 'miring ekstrem saat menyentuh lantai = crash' },
 };
 
@@ -116,7 +120,44 @@ export function tiltAngleDeg(q) {
 }
 
 /**
+ * Impuls benturan dinding pada badan tegar: tepi rangka yang paling dekat ke dinding ditolak dan digesek di titik sentuhnya,
+ * sehingga benturan ikut memutar drone. x diubah di tempat. n: normal dinding [E, N] menjauhi dinding.
+ * mass: { m, J, Jinv } dari massProperties; radius: jarak pusat ke tepi rangka (m).
+ */
+export function wallImpulse(x, n, mass, radius, e = DEFAULT_WORLD_PARAMS.wallRestitution.value, mu = DEFAULT_WORLD_PARAMS.wallFriction.value) {
+  const R = quatToMatrix(x.slice(6, 10)), nw = [n[1], n[0], 0]; // NED
+  // arah tepi rangka di bidang rotor yang paling menghadap dinding
+  const bx = -(R[0] * nw[0] + R[3] * nw[1]), by = -(R[1] * nw[0] + R[4] * nw[1]), bl = Math.hypot(bx, by) || 1;
+  const rb = [(radius * bx) / bl, (radius * by) / bl, 0], toBody = (v) => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
+  const pointVel = () => { // kecepatan titik sentuh, kerangka badan
+    const v = toBody([x[3], x[4], x[5]]), [wx, wy, wz] = [x[10], x[11], x[12]];
+    return [v[0] - wz * rb[1], v[1] + wz * rb[0], v[2] + wx * rb[1] - wy * rb[0]];
+  };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const mul = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const invMass = (d) => 1 / mass.m + dot(d, cross(mul(mass.Jinv, cross(rb, d)), rb));
+  const push = (d, j) => {
+    const dw = mul(mass.Jinv, cross(rb, d));
+    for (let i = 0; i < 3; i++) {
+      x[3 + i] += (j / mass.m) * (R[3 * i] * d[0] + R[3 * i + 1] * d[1] + R[3 * i + 2] * d[2]);
+      x[10 + i] += j * dw[i];
+    }
+  };
+  const nb = toBody(nw), vn = dot(pointVel(), nb);
+  if (vn >= 0) return;
+  const jn = (-(1 + e) * vn) / invMass(nb);
+  push(nb, jn);
+  const v = pointVel(), s = dot(v, nb), t = [v[0] - s * nb[0], v[1] - s * nb[1], v[2] - s * nb[2]], tl = Math.sqrt(dot(t, t));
+  if (tl > 1e-6) {
+    const d = t.map((c) => c / tl);
+    push(d, -Math.min(mu * jn, tl / invMass(d)));
+  }
+}
+
+/**
  * Terapkan kontak lantai dan tabrakan dinding pada state fisika 18 angka (in-place pada salinan).
+ * opts.mass: { m, J, Jinv }; bila ada, benturan dinding ikut memutar drone (wallImpulse), bila tidak hanya kecepatannya yang dipantulkan.
  * opts.floorZM: tinggi origin drone saat menyentuh lantai (default 0; unit terbang bercorong lebih tinggi).
  * Mengembalikan { state, onGround, wallCollision, crashed, crashReason, impactSpeed, overflies }.
  */
@@ -139,6 +180,13 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
   let vy = x[3]; // vN
   let vz = -x[5]; // -vD
 
+  /** Pantulan di dinding bernormal [nx, ny] (E, N) lewat impuls badan tegar, lalu ambil kembali kecepatannya. */
+  const bounce = (nx, ny) => {
+    x[3] = vy; x[4] = vx; x[5] = -vz;
+    wallImpulse(x, [nx, ny], opts.mass, radius);
+    vx = x[4]; vy = x[3]; vz = -x[5];
+  };
+
   let onGround = false;
   let wallCollision = false;
   let crashed = false;
@@ -152,19 +200,22 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
       wallCollision = true;
       if (vn > impactSpeed) impactSpeed = vn;
       if (vn > wallCrashV) { crashed = true; crashReason = 'wall_crash'; }
-      return [lo, Math.max(0, -0.25 * vel)];
+      return [lo, opts.mass ? vel : Math.max(0, -0.25 * vel), vn > 0 ? 1 : 0];
     }
     if (pos > hi) {
       const vn = vel;
       wallCollision = true;
       if (vn > impactSpeed) impactSpeed = vn;
       if (vn > wallCrashV) { crashed = true; crashReason = 'wall_crash'; }
-      return [hi, Math.min(0, -0.25 * vel)];
+      return [hi, opts.mass ? vel : Math.min(0, -0.25 * vel), vn > 0 ? -1 : 0];
     }
-    return [pos, vel];
+    return [pos, vel, 0];
   };
-  [ax, vx] = clampBound(ax, vx, radius, W - radius);
-  [ay, vy] = clampBound(ay, vy, radius, H - radius);
+  let hitX, hitY;
+  [ax, vx, hitX] = clampBound(ax, vx, radius, W - radius);
+  [ay, vy, hitY] = clampBound(ay, vy, radius, H - radius);
+  if (opts.mass && hitX) bounce(hitX, 0);
+  if (opts.mass && hitY) bounce(0, hitY);
 
   // 2. Dinding interior (jika di bawah tinggi dinding)
   const minDist = radius + wallHalfT;
@@ -200,6 +251,10 @@ export function resolveDroneCollisions(prevX, nextX, arena, opts = {}) {
           const imp = Math.max(0, vn);
           if (imp > impactSpeed) impactSpeed = imp;
           if (imp > wallCrashV) { crashed = true; crashReason = 'wall_crash'; }
+          if (opts.mass) {
+            if (vn > 0) bounce(nx, ny);
+            continue;
+          }
           if (vn > 0) {
             // pantulan teredam
             vx += 1.25 * vn * nx;

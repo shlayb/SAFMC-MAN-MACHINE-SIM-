@@ -47,5 +47,6 @@ test('loader: TBD dilaporkan, cfg tidak dikarang', () => {
   const { cfg, missing } = buildPhysicsCfg({ drone, motor, prop: J('props/' + readdirSync(new URL('../data/props', import.meta.url))[0]), battery: {} });
   assert.equal(cfg, null);
   assert.ok(missing.includes('drone.mass_properties.empty_mass_kg'));
-  assert.ok(missing.includes('motor.tau_m_s'));
+  assert.ok(missing.includes('battery'));
+  assert.ok(!missing.some((k) => k.startsWith('motor.') || k.startsWith('prop.')), 'motor dan prop sudah terisi dari uji pabrikan dan CAD');
 });

@@ -2,10 +2,12 @@ Kode simulator.
 - `physics/` (M2): modul murni tanpa Three.js, bisa diuji di Node.
   - `math.js` vektor/kuaternion/matriks 3x3
   - `mass.js` massa, CG, inersia dinamis (F-04)
-  - `battery.js` SoC dan voltage sag (F-03)
+  - `battery.js` SoC, voltage sag, dan arus motor (F-03)
   - `unitContact.js` kontak badan drone dengan lantai, BASE, dan TOP BASE
   - `hookRig.js` carrier benda tegar + kontak hook (Z ke atas); mengembalikan gaya/momen reaksi ke drone
-  - `drone.js` dinamika 6-DOF + motor + drag, RK4 (F-01, F-02); `step`, `derivative`, `hoverSolution`
+  - `drone.js` dinamika 6-DOF + motor + drag + ground effect + propwash, RK4 (F-01, F-02); `step`, `derivative`, `hoverSolution`
+  - `disturbances.js` noise gyro dan LiDAR, goyangan propwash; `random.js` pembangkit acak
+- `control/gyroFilter.js`: rantai filter gyro INAV
 - `control/rcCalibration.js`: kalibrasi remote USB dan saklar 3 posisi kamera (tanpa DOM; tampilannya di `web/remote.js`)
 - `control/remoteSelect.js`: memilih satu dari beberapa remote, dan susunan gamepad standar
 - Uji: `../tests/`, `npm test`. `tests/fixture.js` berisi nilai SINTETIS, bukan spesifikasi drone.

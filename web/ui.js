@@ -3,6 +3,7 @@
 import { validateMTOW } from '../src/mission/engine.js';
 import { HUMAN_PILOT_ESTIMATE, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
 import { BATTERY_PRESETS } from '../src/analysis/benchmark.js';
+import { ROTOR_INERTIA } from '../src/data/synthetic.js';
 
 export { BATTERY_PRESETS };
 
@@ -42,7 +43,8 @@ export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
     droneBaseMassKg: massRefKg,
     capacityAh: 1.5,
     rInt: 0.02,
-    tauM: 0.03,
+    rotorInertiaGcm2: ROTOR_INERTIA * 1e7,
+    noiseScale: 1,
     mountXcm: 0,
     mountYcm: 0,
     mountZcm: 6,
@@ -157,12 +159,15 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       <div class="mtow-box ok" id="mtow-preview"></div>
       ${rangeCtrl('capacityAh', 'Kapasitas baterai', ['sin', 'sintetis'], draft.capacityAh, 0.8, 6.0, 0.1, ' Ah')}
       ${rangeCtrl('rInt', 'Resistansi dalam (R_int)', ['sin', 'sintetis'], draft.rInt, 0.005, 0.08, 0.002, ' Ω')}
-      ${rangeCtrl('tauM', 'Respons motor (tau_m)', ['sin', 'sintetis'], draft.tauM, 0.01, 0.08, 0.005, ' s')}
+      ${rangeCtrl('rotorInertiaGcm2', 'Inersia rotor (prop + bell)', ['est', 'CAD'], draft.rotorInertiaGcm2, 20, 100, 1, ' g·cm²')}
 
       <div class="sec-title">Posisi muatan tanpa mesin</div>
       ${rangeCtrl('mountXcm', 'Offset X (depan +)', ['est', 'TBD'], draft.mountXcm, -10, 10, 0.5, ' cm')}
       ${rangeCtrl('mountYcm', 'Offset Y (kanan +)', ['est', 'TBD'], draft.mountYcm, -10, 10, 0.5, ' cm')}
       ${rangeCtrl('mountZcm', 'Offset Z (bawah +)', ['est', 'TBD'], draft.mountZcm, -5, 15, 0.5, ' cm')}
+
+      <div class="sec-title">Sensor</div>
+      ${rangeCtrl('noiseScale', 'Noise gyro dan LiDAR (0 = sempurna)', ['est', 'estimasi'], draft.noiseScale, 0, 3, 0.25, 'x')}
 
       <div class="sec-title">Angin</div>
       ${rangeCtrl('windE', 'Angin Timur (+X)', ['est', 'sim'], draft.windE, -4, 4, 0.2, ' m/s')}

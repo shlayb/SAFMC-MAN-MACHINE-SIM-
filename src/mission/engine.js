@@ -13,21 +13,13 @@ import {
 } from '../world/arena.js';
 import { spawnDroppedPayload, stepPayload, REST_CRITERIA_ESTIMATE } from '../world/payload.js';
 import { WinchSystem } from '../world/winch.js';
+import { makeRng } from '../physics/random.js';
+
+export { makeRng };
 
 /** Payload yang dilepas sekaligus; sisanya satu hook per perintah. */
 const GROUP_BULK = new Set(['green_beanbag', 'red_beanbag']);
 const dist2 = ({ b, st }, [cx, cy]) => { const [x, y] = st.bodyArenaXY(b); return (x - cx) ** 2 + (y - cy) ** 2; };
-
-/** Generator acak deterministik Mulberry32 untuk pengacakan pesanan (M-07). */
-export function makeRng(seed = 1) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /**
  * Buat pesanan untuk 6 serving counter (M-07).
@@ -293,12 +285,12 @@ export class MissionEngine {
   /**
    * Majukan misi selama dt detik setelah satu langkah fisika drone.
    * actions: { pickup?: bool, drop?: bool, preferredPickupType?: string, preferredDropType?: string,
-   *   maxCount?: int (batas payload yang dikait mesin), dropItemId?: string (lepas payload tertentu dari hook), armed?: bool, cgBodyM?: [3] }
+   *   mass?: { m, J, Jinv } (cfg.mass, supaya benturan dinding ikut memutar drone), maxCount?: int (batas payload yang dikait mesin), dropItemId?: string (lepas payload tertentu dari hook), armed?: bool, cgBodyM?: [3] }
    * Mengembalikan { state (setelah tabrakan), collision, massChanged }.
    */
   step(prevDroneState, nextDroneState, dt, actions = {}) {
     this.massChanged = false;
-    const col = resolveDroneCollisions(prevDroneState, nextDroneState, this.arena, this.opts.worldOpts);
+    const col = resolveDroneCollisions(prevDroneState, nextDroneState, this.arena, actions.mass ? { ...this.opts.worldOpts, mass: actions.mass } : this.opts.worldOpts);
     const xState = col.state;
     if (this.winch) this.applyContact(xState, dt, actions.cgBodyM ?? [0, 0, 0], col);
 

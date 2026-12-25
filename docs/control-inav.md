@@ -22,6 +22,7 @@ Target SPEEDYBEEF405V4 tersedia di src/main/target.
 - output = P + D + I + CD, dibatasi pidSumLimit.
 - I: iterm relax, back-calculation anti-windup, pembatasan saat motor jenuh, antigravity.
 - TPA mengurangi gain di atas breakpoint.
+- Gyro disaring dulu: anti-aliasing PT1 250 Hz, main LPF PT1 110 Hz, Kalman setpoint (q 200), lalu Smith predictor 1,447 ms (`src/control/gyroFilter.js`). Dynamic notch belum ditiru.
 - Setpoint rate dibatasi percepatannya sebelum PID (`rate_accel_limit_yaw` 10000 derajat/detik^2, roll/pitch 0 = tanpa batas; default 9.0.1).
 
 ## Angle / Horizon

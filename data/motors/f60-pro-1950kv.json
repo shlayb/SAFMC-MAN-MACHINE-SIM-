@@ -1,13 +1,30 @@
 {
   "id": "f60-pro-1950kv",
   "name": "F60 Pro 1950KV",
-  "status": "Hanya KV yang dipilih pemilik; sisanya TBD sampai ada datasheet atau thrust test (M1.5).",
-  "kv_rpm_per_v": { "value": 1950, "source": "keputusan", "ref": "spek pemilik; verifikasi datasheet" },
+  "status": "Tabel uji pabrikan ada; varian yang dimiliki pemilik (V, V-LV, atau generasi lain) belum dikonfirmasi.",
+  "kv_rpm_per_v": { "value": 1950, "source": "keputusan", "ref": "spek pemilik; sama dengan judul tabel uji pabrikan" },
   "count": { "value": 4, "source": "keputusan" },
-  "mass_kg": { "value": null, "source": "TBD" },
-  "winding_resistance_ohm": { "value": null, "source": "TBD" },
-  "rotor_inertia_kgm2": { "value": null, "source": "TBD" },
-  "tau_m_s": { "value": null, "source": "TBD", "note": "Konstanta waktu respons RPM; ukur di thrust stand (M1.5)." },
-  "eta_load": { "value": null, "source": "TBD", "note": "W_max ~ KV * V * eta_beban [PRD 6.3]." },
-  "thrust_table": { "value": null, "source": "TBD", "note": "RPM, thrust, torsi, arus vs throttle dan tegangan, per prop [PRD M1.5]." }
+  "mass_kg": { "value": 0.032, "source": "datasheet", "ref": "sekitar 32 g untuk V-LV menurut penjual; varian lain belum dibaca" },
+  "winding_resistance_ohm": { "value": null, "source": "TBD", "note": "Tidak tercantum. Model memakai effective_resistance_ohm." },
+  "effective_resistance_ohm": { "value": 0.160, "source": "estimasi", "ref": "dicocokkan ke test_table (tests/motor.test.js); termasuk rugi ESC dan komutasi" },
+  "loss_current_a": { "value": 2.0, "source": "estimasi", "ref": "dicocokkan ke test_table; arus untuk rugi gesekan dan inti pada sekitar 25 V" },
+  "idle_current_a": { "value": 1.0, "source": "datasheet", "ref": "1,0 A pada 10 V, halaman F60PROV ligpower.com" },
+  "rotor_inertia_kgm2": { "value": 4.6e-6, "source": "estimasi", "ref": "volume CAD pemilik (web/models/motor-prop.json) x massa jenis: prop polikarbonat 4,1 g, can baja + magnet 8,2 g. Timbang untuk memastikan." },
+  "test_table": {
+    "source": "datasheet",
+    "prop": "T5146-3",
+    "ref": "https://www.ligpower.com/product/f60prov-lv-fpv-motor.html, F60PROV-LV KV1950. Dibaca 2026-12-25 lewat kutipan mesin pencari karena situsnya tidak bisa dibuka dari lingkungan kerja; cocokkan lagi dengan halamannya.",
+    "note": "Gas di sini adalah setelan alat uji pabrikan, bukan duty ESC. Thrust 40, 60, dan 80% dihitung dari daya x efisiensi (g/W); thrust 60% di halaman tertulis 10094 g, jelas salah ketik.",
+    "columns": ["throttle_pct", "voltage_v", "current_a", "rpm", "thrust_g"],
+    "rows": [
+      [20, 25.2, 2.5, 12041, 259.6],
+      [40, 25.2, 8.3, 18405, 645.4],
+      [60, 25.1, 17.0, 22689, 1009.4],
+      [80, 24.9, 29.0, 27722, 1544.2],
+      [100, 24.7, 46.8, 32031, 1966.1]
+    ],
+    "other_props": [
+      { "prop": "T5147-3", "motor": "F60PROV KV1950", "row": [100, 24.7, 49.3, 31401, 1990.4], "ref": "https://www.ligpower.com/product/f60prov-kv2020-fpv-motor.html" }
+    ]
+  }
 }

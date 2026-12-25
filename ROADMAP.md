@@ -14,5 +14,6 @@
 - [x] 5.8 Kalibrasi remote TX16S, servo kamera, laser corong, kontak badan drone (bisa terguling), pengaitan ulang, oval segaris hook (sesi 027-031). Belum: uji ukur gesekan dan kekakuan kontak
 - [x] 5.9 Fisika drone dipercepat dan cocok dengan 5 kasus uji NASA (sesi 032-033). Belum: gaya dorong, drag, dan baterai drone asli
 - [x] 5.10 Bermacam jenis remote: pilih perangkat, gamepad standar tanpa kalibrasi, throttle berpegas (sesi 034). Belum: uji perangkat asli selain TX16S
-- [x] 5.11 Ayunan yaw: inersia rotor (estimasi) dan batas percepatan setpoint INAV (sesi 036). Belum: ukur inersia rotor, kenaikan tinggi saat yaw penuh
+- [x] 5.11 Ayunan yaw: inersia rotor (estimasi) dan batas percepatan setpoint INAV (sesi 036).
+- [x] 5.12 Fisika P1 sampai P3 setelah dibandingkan dengan POLOT: motor listrik dari uji pabrikan, drag, ground effect, propwash, baterai habis, noise sensor + filter INAV, benturan dinding (sesi 037). Belum: timbang drone dan prop, cocokkan drag dan getaran dengan log blackbox
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

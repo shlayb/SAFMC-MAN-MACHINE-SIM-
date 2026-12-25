@@ -137,11 +137,11 @@ State: p, v, q (body ke world), w_body, Omega_i (4 motor), SoC.
 Lengan momen motor dan titik gaya dihitung terhadap c. Posisi carrier/attachment diatur di drone.json (TBD). Payload di hook dimodelkan berayun (sesi 022-023, `src/physics/hookRig.js`): beratnya masuk sebagai gaya dan momen luar, bukan ke m, c, J. Tanpa mesin penarik, payload dianggap kaku terpasang.
 
 ### 6.3 Motor dan propeller
-    T_i = kT W_i^2 * f(J_adv)        Q_i = kQ W_i^2
-    W_i' = (W_cmd - W_i) / tau_m
-    W_cmd = throttle_i * W_max(V)    W_max ~ KV * V * eta_beban
-- KV 1950. kT, kQ, tau_m, eta_beban: TBD per prop (thrust test).
-- f(J_adv): penurunan thrust terhadap kecepatan aksial, dari data prop; sementara f = 1.
+    T_i = kT W_i^2 * f(J_adv) * ground effect * propwash        Q_i = kQ W_i^2 * g(J_adv)
+    i_i = (throttle_i V - W_i / Kv) / R_m,  dibatasi +-55 A (ESC);  throttle 0 = ESC mati, rotor meluncur
+    J_rotor W_i' = (i_i - i_0) / Kv - Q_i
+- Kv dalam rad/s per volt. KV 1950; kT, kQ, R_m, i_0 dicocokkan ke uji pabrikan (sesi 037, `data/motors/f60-pro-1950kv.json`).
+- f(J_adv): garis lurus, thrust habis pada kecepatan maju pitch 4,6 inch per putaran (ESTIMASI).
 - tau mencakup momen lengan, torsi reaksi, dan J_rotor W'.
 
 ### 6.4 Mixer quad X
@@ -159,12 +159,13 @@ Saturasi: geser throttle agar koreksi tetap muat, skala koreksi bila rentangnya 
 
 ### 6.5 Aerodinamika
     F_drag = -1/2 rho CdA_body |v_a| v_a - k_rotor (sum W_i) v_a_perp
-v_a = v - v_angin. CdA per sumbu dan k_rotor: TBD. Tahap lanjut: ground effect, propwash, blade flapping.
+v_a = v - v_angin. CdA per sumbu dan k_rotor: ESTIMASI (`src/data/synthetic.js`, `data/winch.json`). Ground effect dan propwash sejak sesi 037. Tahap lanjut: blade flapping.
 
 ### 6.6 Baterai
     V = Ns * OCV(SoC) - I R_int
-    I = sum(Q_i W_i) / (eta * V) + I_avionik
+    I = sum(throttle_i i_i) + I_avionik
     SoC' = -I / (3600 C_Ah)
+Di bawah SoC 0 tegangan runtuh sampai nol dalam 4% kapasitas; di bawah 9 V FC dan ESC mati (ESTIMASI).
 Batas arus ESC 55 A diterapkan sesuai rating papan (per motor, verifikasi datasheet). Peringatan sag dan tegangan minimum bisa diatur.
 
 ### 6.7 Kontak dan tabrakan
@@ -219,7 +220,7 @@ Cascade posisi Z -> kecepatan Z -> throttle, hover_thr awal 1300, climb rate man
 - Hanya perintah motor yang langsung 0; RPM rotor meluruh sesuai model motor. Default INAV adalah LAND, drone asli harus disetel DROP.
 
 ### 7.7 Sensor
-v1 gyro/attitude ideal ditambah delay dan noise yang bisa diatur (default 0). Estimator INAV tidak ditiru di v1.
+Gyro dan LiDAR memakai noise yang bisa diatur (`src/physics/disturbances.js`, sesi 037), lalu filter gyro INAV (`src/control/gyroFilter.js`). Sikap, kecepatan, dan barometer masih ideal; estimator INAV tidak ditiru.
 
 ### 7.8 Impor konfigurasi
 P1: tempel `diff all` INAV, parameter yang dikenali dipakai, sisanya dilaporkan.
