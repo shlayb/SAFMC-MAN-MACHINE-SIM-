@@ -154,6 +154,8 @@ select,input:is([type=number],[type=text]){width:100%;min-height:44px;margin-top
 .vs{grid-row:1;display:grid;grid-template:auto auto/1fr auto;column-gap:14px;align-items:center;line-height:1.15}#vs-0{grid-column:1;text-align:right}#vs-1{grid-column:3;grid-template-columns:auto 1fr;text-align:left}
 .vs b{font-size:17px;align-self:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vs span{font-size:14px;align-self:start;white-space:nowrap}.vs strong{grid-area:1/2/3/3;font:600 44px/1 var(--num)}#vs-1 strong{grid-area:1/1/3/2}
 .vs.me b,.vs.me strong{color:var(--pick)}
+#hud-ping{display:flex;align-items:center;gap:8px;min-height:46px;font:600 20px/1 var(--num);white-space:nowrap}#hud-ping svg{width:22px;height:18px;stroke:none;fill:currentColor;filter:drop-shadow(0 0 1.5px rgb(0 0 0/.9))}
+#hud-ping[data-level=fair]{color:var(--pick)}#hud-ping:is([data-level=poor],[data-level=off]){color:var(--bad)}#hud-ping[data-level=fair] rect:nth-child(3),#hud-ping[data-level=poor] rect:nth-child(n+2),#hud-ping[data-level=off] rect{opacity:.3}
 #count{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:600 clamp(96px,20vw,200px)/1 var(--num);pointer-events:none}
 #friend-tag{position:absolute;left:0;top:0;pointer-events:none;padding:2px 8px;border-radius:6px;background:var(--float);font-size:14px;font-weight:500;white-space:nowrap}
 .tile[data-pop=pop-room],#btn-cam-friend,body:not([data-room=""]) :is(#gate,#btn-speed,#btn-pause,#btn-optimizer,#pop-kendali .seg:has([data-pilot])){display:none}
@@ -182,6 +184,7 @@ fieldset label.range{display:grid;grid-template-columns:1fr auto;margin-top:6px}
  :root{--edge:12px;--tile:66px}
  #score{top:12px;flex-direction:column;gap:3px}#score div{flex-direction:row;align-items:baseline;gap:6px}#score dd{font-size:18px}#score dt{order:1;margin:0;font-size:14px}
  #clock{font-size:15px}#clock b{font-size:34px}#clock span{display:block;margin-top:2px}
+ #hud-ping{font-size:16px;min-height:28px;gap:5px}#hud-ping svg{width:17px;height:14px}
  #top-row{grid-template-columns:1fr 1fr;gap:10px 14px}#clock{grid-area:1/1/2/3}.vs{grid-row:2}#vs-1{grid-column:2}.vs strong{font-size:28px}.vs b{font-size:15px}.vs{column-gap:8px}
  #sys{top:12px;gap:6px}.ico{width:44px;min-height:44px}#btn-full{display:none}
  #hud-pilot-status{font-size:15px;margin-top:14px;padding-inline:10px}

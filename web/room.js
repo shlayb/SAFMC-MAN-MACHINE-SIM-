@@ -10,6 +10,8 @@ import { FriendArena } from './friend3d.js';
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = 'safmc.room.name';
+/** Batas jeda jaringan (ms) untuk warna dan batang sinyal: lancar, agak lambat, selebihnya lambat. Hanya tampilan. */
+const PING_GOOD = 100, PING_FAIR = 200;
 const clock = (ms) => `${String(Math.floor(ms / 60_000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 const clockTenth = (ms) => `${clock(ms)},${Math.floor(ms / 100) % 10}`;
 
@@ -175,7 +177,7 @@ export class RoomUI {
     $('room-overlay').classList.toggle('hidden', !(r ? stage !== 'play' && !editing : this.open));
     $('room-modal').dataset.stage = stage;
     $('btn-apply').textContent = r ? 'Terapkan' : 'Terapkan dan ulang';
-    $('versus').hidden = !r || stage === 'lobby';
+    $('versus').hidden = $('hud-ping').hidden = !r || stage === 'lobby';
     $('count').hidden = stage !== 'play';
     $('room-error').textContent = r ? '' : this.error;
     $('room-busy-text').textContent = this.busy;
@@ -252,7 +254,9 @@ export class RoomUI {
     const fs = r.statuses[r.friend];
     if (r.phase === 'playing' && fs.score > this.lastScore) this.game.toasts.add(`${this.friendName} mendapat ${fs.score - this.lastScore} poin`);
     this.lastScore = fs.score;
-    $('pop-room-ping').textContent = r.friendConnected ? `${r.pingMs ?? 0} ms` : 'terputus';
+    const ping = r.friendConnected ? r.pingMs : null, text = !r.friendConnected ? 'terputus' : ping === null ? '…' : `${ping} ms`;
+    $('pop-room-ping').textContent = $('hud-ping').lastElementChild.textContent = text;
+    $('hud-ping').dataset.level = !r.friendConnected ? 'off' : ping === null || ping <= PING_GOOD ? 'good' : ping <= PING_FAIR ? 'fair' : 'poor';
     $('pop-room-time').textContent = clock(fs.t);
   }
 
