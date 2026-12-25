@@ -18,6 +18,7 @@
   - `npm test`: 63 tes lulus.
 - Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Yaw (sesi 036): inersia rotor 6e-6 kg m^2 (ESTIMASI) dan batas percepatan yaw INAV dipasang; ayunan setelah yaw turun dari 1,8 s ke 0,6 s. Belum: yaw penuh masih menaikkan drone ~3,7 m, dan `tpa_breakpoint` 1500 belum disamakan dengan drone (1200). `npm test`: 95 tes lulus.
 - Kanal remote (sesi 035): browser membagi kanal menjadi sumbu dan tombol; jendela kalibrasi menampilkan keduanya. Remote pemilik terbaca 7 sumbu, sebab pastinya TBD.
 - Remote lain (sesi 034): bisa pilih satu dari beberapa remote yang terhubung, gamepad standar langsung jalan, remote lain wajib dikalibrasi dulu (`src/control/remoteSelect.js`). Baru diuji dengan remote tiruan. `npm test`: 92 tes lulus.
 - Fisika drone cocok dengan 5 kasus uji NASA (`tests/nasa.test.js`, sesi 033). Motor, prop, dan drag belum divalidasi.

@@ -7,8 +7,10 @@ import { RatePid } from './pid.js';
 import { LevelController, attitudeInav } from './level.js';
 import { Mixer } from './mixer.js';
 import { AltitudeController } from './althold.js';
+import { RateLimit } from './filters.js';
 
 const R2D = 180 / Math.PI;
+const AXIS_ACCEL_MIN_LIMIT = 50; // pid.h: batas percepatan sekecil ini atau kurang tidak dipakai
 const constrain = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 export class FlightController {
@@ -20,6 +22,9 @@ export class FlightController {
     this.mixer = new Mixer(cfg);
     this.althold = new AltitudeController(cfg, this.mixer.idle, this.mixer.maxThrottle);
     this.rc = cfg.rc;
+    const rp = cfg.rc.rate_accel_limit_roll_pitch_dps2.value;
+    this.accelLimit = [rp, rp, cfg.rc.rate_accel_limit_yaw_dps2.value].map((v) => (v > AXIS_ACCEL_MIN_LIMIT ? v : 0));
+    this.accelFilter = [new RateLimit(), new RateLimit(), new RateLimit()];
     this.armed = false;
     this.needSwitchCycle = false; // setelah kill/failsafe: SA harus dimatikan dulu
     this.airmodeActive = false;
@@ -58,6 +63,7 @@ export class FlightController {
     this.reason = reason;
     this.pid.reset();
     this.level.reset();
+    this.accelFilter.forEach((f) => f.reset());
     this.althold.reset();
   }
 
@@ -118,6 +124,9 @@ export class FlightController {
       const lv = this.level.step({ roll: rcRoll, pitch: rcPitch }, acro, attitudeInav(state.q), input.mode === 'horizon');
       target = [lv[0], lv[1], acro[2]];
     }
+
+    // pidApplySetpointRateLimiting: setelah level, sebelum PID
+    target = target.map((v, a) => this.accelFilter[a].apply(v, this.accelLimit[a], this.dT));
 
     // --- gyro (FRD rad/s) -> dps tanda INAV ---
     const gyro = [state.w[0] * R2D, -state.w[1] * R2D, -state.w[2] * R2D];

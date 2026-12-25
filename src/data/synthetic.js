@@ -4,7 +4,14 @@ import { massProperties } from '../physics/mass.js';
 
 const a = 0.08; // setengah jarak lengan (m), sintetis
 
-export function makeCfg({ flatBattery = false, rotorInertia = 0 } = {}) {
+/**
+ * Inersia satu rotor (bagian motor yang berputar + prop), kg m^2. ESTIMASI, belum diukur:
+ * prop 5 inch ~5 g dengan jari-jari girasi ~0,03 m, ditambah bell motor ~15 g pada ~12,5 mm; kisaran wajar 4e-6..8e-6.
+ * Tanpa ini yaw hanya mengandalkan torsi drag prop yang lambat, dan drone berayun lama setelah stick yaw dilepas (sesi 036).
+ */
+export const ROTOR_INERTIA = 6e-6;
+
+export function makeCfg({ flatBattery = false, rotorInertia = ROTOR_INERTIA } = {}) {
   const mass = massProperties([{ m: 0.8, r: [0, 0, 0], J: [2e-3, 0, 0, 0, 2e-3, 0, 0, 0, 3.5e-3] }]);
   return {
     mass,

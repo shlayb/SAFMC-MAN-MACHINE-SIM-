@@ -92,6 +92,16 @@
       "source": "inav",
       "ref": "docs/inav-diff-all-9.0.1.txt"
     },
+    "rate_accel_limit_yaw_dps2": {
+      "value": 10000,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default, tidak ada di diff); 0 = tanpa batas"
+    },
+    "rate_accel_limit_roll_pitch_dps2": {
+      "value": 0,
+      "source": "inav",
+      "ref": "src/main/fc/settings.yaml 9.0.1 (default, tidak ada di diff); 0 = tanpa batas"
+    },
     "throttle_idle_percent": {
       "value": 8,
       "source": "inav",

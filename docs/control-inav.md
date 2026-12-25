@@ -22,6 +22,7 @@ Target SPEEDYBEEF405V4 tersedia di src/main/target.
 - output = P + D + I + CD, dibatasi pidSumLimit.
 - I: iterm relax, back-calculation anti-windup, pembatasan saat motor jenuh, antigravity.
 - TPA mengurangi gain di atas breakpoint.
+- Setpoint rate dibatasi percepatannya sebelum PID (`rate_accel_limit_yaw` 10000 derajat/detik^2, roll/pitch 0 = tanpa batas; default 9.0.1).
 
 ## Angle / Horizon
 - sudut target = stick -> +-max_angle_inclination.

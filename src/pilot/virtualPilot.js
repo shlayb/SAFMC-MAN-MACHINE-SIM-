@@ -32,7 +32,7 @@ export const HUMAN_PILOT_ESTIMATE = {
   maxTiltCmdDeg: 28,          // kemiringan maksimal yang dipakai pilot dalam ruangan
   // Alur beanbag dengan mesin penarik (parkir di TOP BASE, kait 6 sekaligus)
   precisionGain: 0.5,         // gain posisi (1/s) saat hover presisi; lebih rendah = tanpa ayunan
-  precisionBrakeMps2: 0.7,    // perlambatan saat mendekati dok atau zona lepas
+  precisionBrakeMps2: 0.7,    // perlambatan saat mendekati tujuan; 1,4 membuat drone kelewatan dan bolak-balik (sesi 036)
   dockHoverAltM: 0.42,        // hover di atas TOP BASE sebelum turun
   dockTolM: 0.03,             // salah posisi yang diterima sebelum turun (corong menangkap ~0,045 m)
   dockTolYawDeg: 2,           // salah arah hidung yang diterima; pengait aman sampai +-2 derajat (tests/winch.test.js)
@@ -700,7 +700,7 @@ export class VirtualPilot {
       const wallFactor = clamp((dWall - 0.5) / 1.0, 0.45, 1.0);
       const maxCruise = Math.min(this.params.cruiseSpeedMps, carrying ? this.params.carrySpeedMps : Infinity) * this.runSpeedScale;
       const curveSpd = this.params.cornerSpeedMps + (maxCruise - this.params.cornerSpeedMps) * turnFactor * wallFactor;
-      const brakeSpd = Math.sqrt(2 * (precise ? this.params.precisionBrakeMps2 : 1.4) * Math.max(0, distToGoal - 0.1));
+      const brakeSpd = Math.sqrt(2 * this.params.precisionBrakeMps2 * Math.max(0, distToGoal - 0.1));
       desiredSpd = Math.min(curveSpd, brakeSpd);
 
       // FPV look-ahead yaw: hidung mengarah ke depan lintasan

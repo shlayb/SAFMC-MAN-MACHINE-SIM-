@@ -31,6 +31,21 @@ export class PtFilter {
   }
 }
 
+/** Pembatas laju perubahan (rateLimitFilterApply4): limit dalam satuan per detik, <= 0 = tanpa batas. */
+export class RateLimit {
+  constructor() {
+    this.s = 0;
+  }
+  apply(x, limit, dT) {
+    const d = limit * dT;
+    this.s = limit > 0 ? Math.min(this.s + d, Math.max(this.s - d, x)) : x;
+    return this.s;
+  }
+  reset(v = 0) {
+    this.s = v;
+  }
+}
+
 /** PT1 dengan cutoff dan dT diberikan tiap panggilan (pt1FilterApply4). */
 export class Pt1 {
   constructor() {

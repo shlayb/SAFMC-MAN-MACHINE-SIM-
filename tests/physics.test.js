@@ -70,7 +70,7 @@ test('F-04 massProperties: CG dan inersia sumbu sejajar', () => {
 });
 
 test('Tanda torsi tiap motor sesuai tabel mixer PRD 6.4 (roll, pitch, yaw)', () => {
-  const cfg = makeCfg();
+  const cfg = makeCfg({ rotorInertia: 0 });
   const expected = [
     [-1, -1, -1], // M1
     [-1, +1, +1], // M2
