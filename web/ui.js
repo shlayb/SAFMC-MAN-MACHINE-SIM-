@@ -22,6 +22,7 @@ export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
     orderSeed: 42,
     cleanInsideMargin: true,
     wallHeightM: 2.0,
+    wallLook: 'solid', // 'solid' = padat, 'clear' = tembus pandang; hanya tampilan
 
     // Pilot Virtual (G-9)
     pilotStrategy: 'green_first',
@@ -128,6 +129,10 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${numCtrl('orderSeed', 'Seed pesanan acak', null, draft.orderSeed, 1, 99999)}
 
       <div class="sec-title">Arena</div>
+      ${selectCtrl('wallLook', 'Tampilan dinding', null, draft.wallLook, [
+        ['solid', 'Padat, tidak tembus pandang'],
+        ['clear', 'Tembus pandang'],
+      ])}
       ${rangeCtrl('wallHeightM', 'Tinggi dinding', ['est', 'TBD'], draft.wallHeightM, 1.0, 4.0, 0.1, ' m')}
     </div>
 

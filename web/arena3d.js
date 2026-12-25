@@ -16,7 +16,8 @@ function cssColor(name) {
   return c;
 }
 
-export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
+/** solid: tembok padat; false = tembus pandang. */
+export function buildArena(arena, wallHeightM = WALL_H_VISUAL, solid = true) {
   const g = new THREE.Group();
   const [W, H] = arena.size_m.value, c = arenaToThree([W / 2, H / 2, 0]);
   const col = Object.fromEntries(['floor', 'grid', 'wall', 'zone', 'a', 'b', 'red', 'line'].map((k) => [k, cssColor(`--${k}`)]));
@@ -44,7 +45,7 @@ export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
     const [sx, sy] = z.size_m, k = z.kind === 'pickup' ? col.b : col.a;
     flat(sx - 0.03, sy - 0.03, z.center[0], z.center[1], 0.003, new THREE.MeshLambertMaterial({ color: col.floor.clone().lerp(k, tint[z.kind]) })); // tipis, di bawah rail dan slider
   }
-  const wallMat = new THREE.MeshLambertMaterial({ color: col.wall, transparent: true, opacity: 0.32, depthWrite: false });
+  const wallMat = new THREE.MeshLambertMaterial(solid ? { color: col.wall } : { color: col.wall, transparent: true, opacity: 0.32, depthWrite: false });
   const edgeMat = new THREE.LineBasicMaterial({ color: col.wall });
   for (const w of arena.walls) {
     const [x1, y1] = w.p1, [x2, y2] = w.p2;
@@ -52,6 +53,7 @@ export function buildArena(arena, wallHeightM = WALL_H_VISUAL) {
     const m = new THREE.Mesh(geo, wallMat);
     m.position.set(...arenaToThree([(x1 + x2) / 2, (y1 + y2) / 2, wallHeightM / 2]));
     m.rotation.y = Math.atan2(y2 - y1, x2 - x1);
+    m.receiveShadow = solid;
     m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
     g.add(m);
   }

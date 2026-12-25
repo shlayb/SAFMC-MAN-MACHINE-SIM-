@@ -6,6 +6,7 @@ import { IDX, initialState, step, powerState, hoverSolution } from '../src/physi
 import { FlightController } from '../src/control/controller.js';
 import { makeCfg } from '../src/data/synthetic.js';
 import { nedToThree, quatThree, arenaToThree } from '../src/render/coords.js';
+import { clearDistance, clearElevation, orbitDir } from '../src/render/cameraClear.js';
 import { arenaToNed } from '../src/world/arena.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/mission/engine.js';
 import { VirtualPilot, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
@@ -147,9 +148,9 @@ function activeWinch(s) {
   return s.useWinchServe ? winchCfg : { ...winchCfg, stations: {} };
 }
 
-function rebuildArenaWalls(wallHeightM) {
+function rebuildArenaWalls() {
   scene.remove(arenaGroup);
-  arenaGroup = buildArena(arena, wallHeightM);
+  arenaGroup = buildArena(arena, settings.wallHeightM, settings.wallLook === 'solid');
   scene.add(arenaGroup);
 }
 
@@ -184,7 +185,7 @@ function makeMission(s) {
 function applySettingsAndReset(newSettings) {
   settings = { ...newSettings };
   Object.assign(draft, settings); // objek yang sama dengan yang dipegang panel Settings, agar bisa diterapkan berulang
-  rebuildArenaWalls(settings.wallHeightM);
+  rebuildArenaWalls();
 
   activeControl = buildActiveControl(settings);
   cfg = buildActivePhysics(settings);
@@ -259,6 +260,8 @@ function setPlaying(v) {
 
 function setCamera(i) {
   camIdx = i;
+  camReach = Infinity;
+  camLift = 0;
   camTouched = true;
   syncButtons();
 }
@@ -319,6 +322,7 @@ function mountSettingsPanel() {
     if (key === 'manualMode') { settings.manualMode = d.manualMode; }
     if (key === 'altMode') { settings.altMode = d.altMode; if (pilot) pilot.altMode = d.altMode; syncButtons(); }
     if (key === 'laserOn') { settings.laserOn = d.laserOn; }
+    if (key === 'wallLook') { settings.wallLook = d.wallLook; rebuildArenaWalls(); }
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
   }, winchCfg.carrier.mass_kg.value);
@@ -722,8 +726,9 @@ function placeLabels() {
   }
 }
 
+let camReach = Infinity, camLift = 0; // jarak dan tambahan sudut kamera saat terhalang tembok; kembali semula pelan-pelan
 /** Atur kamera; semua selain FPV memakai ORBIT. */
-function placeCamera(p) {
+function placeCamera(p, dt) {
   const fov = camIdx === 0 ? settings.fovDeg : 40;
   const nearM = camIdx === 0 ? 0.05 : Math.max(0.05, ORBIT[camIdx].dist * 0.08); // bidang dekat ikut jarak supaya lantai tidak berkedip
   if (cam.fov !== fov || cam.near !== nearM) { cam.fov = fov; cam.near = nearM; cam.updateProjectionMatrix(); }
@@ -749,8 +754,18 @@ function placeCamera(p) {
   } else if (camIdx === 2) t = room.active ? room.friend.middle : arenaToThree([10, 10, 0]);
   else t = arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0.12]);
   // layar sempit: mundur supaya lebar objek tetap muat
-  const d = o.dist * Math.max(1, (camIdx === 2 ? (room.active ? 1.8 : 1.05) : 1.15) / cam.aspect), el = o.el * deg;
-  cam.position.set(t[0] + d * Math.cos(el) * Math.sin(az), Math.max(0.06, t[1] + d * Math.sin(el)), t[2] + d * Math.cos(el) * Math.cos(az));
+  let d = o.dist * Math.max(1, (camIdx === 2 ? (room.active ? 1.8 : 1.05) : 1.15) / cam.aspect), el = o.el * deg;
+  if (camIdx !== 2 && settings.wallLook === 'solid') {
+    const x0 = t[0] - (camIdx === 6 ? room.friend.root.position.x : 0); // arena teman digeser ke samping
+    const at = [x0, -t[2], t[1]], lift = clearElevation(at, az, el, d, arena.walls, settings.wallHeightM) - el;
+    camLift += (lift - camLift) * Math.min(1, dt * 6);
+    el += camLift;
+    const dir = orbitDir(az, el), free = clearDistance(at, at.map((v, i) => v + d * dir[i]), arena.walls, settings.wallHeightM, 0.35);
+    camReach = free < camReach ? free : Math.min(free, camReach + Math.max(0.3, d) * 2 * dt);
+    d = Math.min(d, camReach);
+  }
+  const [ax, ay, up] = orbitDir(az, el);
+  cam.position.set(t[0] + d * ax, Math.max(0.06, t[1] + d * up), t[2] - d * ay);
   cam.lookAt(...t);
 }
 
@@ -868,7 +883,7 @@ function frame(now) {
   if (mission.winch) winchVisuals.sync(mission.winch, playing && out?.armed, dtWall * simSpeed, settings.laserOn);
   visuals.sync(mission, autopilot && settings.showPath ? pilotOut?.path : null);
 
-  placeCamera(p);
+  placeCamera(p, dtWall);
   // bayangan tajam di sekitar yang sedang dilihat saja
   const near = camIdx === 2 ? null : camIdx === 6 ? room.friend.at : camIdx >= 3 ? arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0]) : p;
   const c = near ?? arenaToThree([10, 10, 0]), w = near ? 1.9 : 13;
