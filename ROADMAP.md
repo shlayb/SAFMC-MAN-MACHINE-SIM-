@@ -17,4 +17,5 @@
 - [x] 5.11 Ayunan yaw: inersia rotor (estimasi) dan batas percepatan setpoint INAV (sesi 036).
 - [x] 5.12 Fisika P1 sampai P3 setelah dibandingkan dengan POLOT: motor listrik dari uji pabrikan, drag, ground effect, propwash, baterai habis, noise sensor + filter INAV, benturan dinding (sesi 037). Belum: timbang drone dan prop, cocokkan drag dan getaran dengan log blackbox
 - [x] 5.13 Payload mesin penarik tertahan tembok dan batas lapangan (sesi 038). Belum: ukur pantulan dan gesekan terhadap tembok, corong drone di puncak tembok
+- [x] 5.14 Tampilan simulator gaya goggles: OSD di atas 3D sepenuh layar, panel dari tombol melayang (sesi 039). Belum: samakan halaman mesin penarik
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

@@ -2,100 +2,157 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1013">
 <title>Simulator SAFMC 2027</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<link rel="preload" href="./fonts/barlow-semi-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 </head>
-<body>
-<main>
+<body data-state="start">
 
-<!-- Tampilan 3D -->
-<div id="view">
-  <div id="labs" aria-hidden="true"></div>
-  <div id="top">
-    <p id="hud-pilot-status" aria-live="polite">Memuat model 3D…</p>
-    <ul id="events"></ul>
-  </div>
-  <div id="bar">
-    <div class="seg" id="seg-cam" role="group" aria-label="Kamera" title="Kamera (C)">
-      <button data-cam="0">FPV</button><button data-cam="1">Ikuti drone</button><button data-cam="2">Atas</button><button data-cam="3">Pantry</button><button data-cam="4">Es krim</button><button data-cam="5">Oven</button>
-    </div>
-    <div class="seg" id="seg-speed" role="group" aria-label="Kecepatan simulasi" title="Kecepatan simulasi (1/2/4)">
-      <button data-speed="1">1x</button><button data-speed="2">2x</button><button data-speed="4">4x</button>
-    </div>
-  </div>
+<!-- Ikon: garis 1,75 pada kotak 24 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-misi" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11.5l-2.6 4 2.6 4H6"/></symbol>
+  <symbol id="i-drone" viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="3"/><circle cx="18.5" cy="5.5" r="3"/><circle cx="5.5" cy="18.5" r="3"/><circle cx="18.5" cy="18.5" r="3"/><path d="M7.7 7.7 10 10m6.3-2.3L14 10m-6.3 6.3L10 14m6.3 2.3L14 14"/><rect x="9.7" y="9.7" width="4.6" height="4.6" rx="1"/></symbol>
+  <symbol id="i-kendali" viewBox="0 0 24 24"><rect x="2.5" y="8" width="19" height="12.5" rx="3"/><circle cx="8" cy="14.2" r="2.4"/><circle cx="16" cy="14.2" r="2.4"/><path d="M7 8V3.5M17 8V3.5"/></symbol>
+  <symbol id="i-kamera" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="m15.5 10.5 6-3v9l-6-3"/></symbol>
+  <symbol id="i-atur" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></symbol>
+  <symbol id="i-strategi" viewBox="0 0 24 24"><path d="M5 20v-6m7 6V4m7 16V10"/></symbol>
+  <symbol id="i-bantuan" viewBox="0 0 24 24"><path d="M8.2 8.6A3.9 3.9 0 0 1 12 5.2c2.2 0 3.9 1.5 3.9 3.5 0 3-3.9 3.1-3.9 6"/><path d="M12 18.7v.1" stroke-width="2.6"/></symbol>
+  <symbol id="i-jeda" viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13" stroke-width="2.6"/></symbol>
+  <symbol id="i-main" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></symbol>
+  <symbol id="i-penuh" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="i-tutup" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<main>
+<!-- Tampilan 3D, sepenuh layar -->
+<div id="view"><div id="labs" aria-hidden="true"></div></div>
+
+<!-- Garis horizon dan arah terbang, hanya pada kamera FPV -->
+<svg id="reticle" aria-hidden="true">
+  <g id="horizon"><path d="M-210 0H-70M70 0H210M-210 0v7M210 0v7"/></g>
+  <g id="heading"><circle r="10"/><path d="M-18 0h-9M18 0h9M0-18v-9"/></g>
+  <g id="cross"><path d="M-9 0H9M0-9V9"/></g>
+</svg>
+
+<!-- Atas: skor, waktu, jeda -->
+<dl id="score" class="osd">
+  <div><dd id="hud-score">0</dd><dt>Skor</dt></div>
+  <div><dd id="hud-trip">0/6</dd><dt>Trip</dt></div>
+  <div><dd id="hud-orders">0/6</dd><dt>Pesanan</dt></div>
+</dl>
+<div id="center-top">
+  <p id="clock" class="osd"><b id="hud-time">00:00</b> <span id="hud-limit">/ 15:00</span></p>
+  <p id="hud-pilot-status" aria-live="polite">Memuat model 3D…</p>
+  <button id="btn-cta" class="main" hidden></button>
+  <ul id="toasts" aria-hidden="true"></ul>
+</div>
+<div id="sys">
+  <button id="btn-speed" class="ico" title="Kecepatan simulasi (1/2/4)">1x</button>
+  <button id="btn-full" class="ico" title="Layar penuh" aria-label="Layar penuh"><svg><use href="#i-penuh"/></svg></button>
+  <button id="btn-pause" class="ico" title="Jeda atau lanjut (Esc)" aria-label="Jeda"><svg><use href="#i-jeda"/></svg></button>
 </div>
 
-<!-- Panel kendali -->
-<aside id="panel">
-  <nav aria-label="Halaman"><a href="./index.html" aria-current="page">Simulasi misi</a><a href="./mesin.html">Mesin penarik</a></nav>
-  <div>
-    <h1>Simulator SAFMC 2027</h1>
-    <p class="soft">Ambil 6 payload sekaligus dari tiap mesin, lalu antar ke enam counter.</p>
-  </div>
+<!-- Tombol melayang kiri dan panelnya -->
+<div class="rail left" role="group" aria-label="Panel misi dan drone">
+  <button class="tile" data-pop="pop-misi"><svg><use href="#i-misi"/></svg>Misi</button>
+  <button class="tile" data-pop="pop-drone"><svg><use href="#i-drone"/></svg>Drone</button>
+  <button class="tile" data-pop="pop-kendali"><svg><use href="#i-kendali"/></svg>Kendali</button>
+</div>
+<div class="pops left">
+  <section class="pop" id="pop-misi" aria-label="Misi">
+    <header><h2>Misi</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <h3>Pesanan counter</h3>
+    <ol id="orders"></ol>
+    <dl class="rows">
+      <dt>Boleh diambil</dt><dd id="hud-unlock">0 bola, 0 kubus</dd>
+      <dt>Lewat atas dinding</dt><dd id="hud-overfly">0 dari 3</dd>
+      <dt>Pelanggaran</dt><dd id="hud-viol">0</dd>
+    </dl>
+    <h3>Catatan</h3>
+    <ul id="events"></ul>
+    <button id="btn-csv" title="Unduh catatan terbang">Unduh CSV</button>
+  </section>
 
-  <div class="seg wide" role="group" aria-label="Siapa yang menerbangkan" title="Ganti pilot (P)">
-    <button id="pick-auto">Pilot virtual</button><button id="pick-manual">Manual</button>
-  </div>
-  <div class="two">
-    <button id="btn-play" class="main" title="Mulai atau jeda (Esc)">Mulai misi</button>
-    <button id="btn-reset" title="Ulang dari awal (R)">Ulang</button>
-  </div>
+  <section class="pop" id="pop-drone" aria-label="Drone">
+    <header><h2>Drone</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <dl class="rows">
+      <dt>Drone aktif</dt><dd id="hud-drone">1</dd>
+      <dt>Motor drone</dt><dd id="hud-arm">Mati</dd>
+      <dt>Massa total</dt><dd id="hud-mass">0 kg</dd>
+      <dt>Tegangan dan arus</dt><dd id="hud-bat-v">0 V</dd>
+      <dt>Arah hidung ke rail</dt><dd id="hud-nose">tidak di mesin</dd>
+      <dt>Sensor jarak 3901-L0X</dt><dd id="hud-lidar">0,00 m</dd>
+      <dt>Sudut kamera FPV</dt><dd id="hud-cam">0°</dd>
+    </dl>
+    <h3>Tenaga tiap motor</h3>
+    <div id="hud-thr"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div>
+    <div class="two">
+      <button id="btn-swap" title="Hanya saat mendarat di Launchpad (B)">Ganti baterai</button>
+      <button id="btn-drone" title="Pindah ke drone cadangan (N)">Drone cadangan</button>
+    </div>
+  </section>
 
-  <div id="score">
-    <div><b id="hud-score">0</b><span>Skor</span></div>
-    <div><b id="hud-time">00:00</b><span>Waktu</span></div>
-    <div><b id="hud-trip">0/6</b><span>Trip</span></div>
-    <div><b id="hud-orders">0/6</b><span>Pesanan</span></div>
-  </div>
-
-  <div id="cargo"><span>Muatan</span><i id="hud-hooks" aria-hidden="true"></i><b id="hud-cargo">kosong</b></div>
-  <div id="prog">
-    <span id="hud-prog-name">Spool</span><i><u id="hud-prog-bar"></u></i><b id="hud-prog-val">0%</b>
-    <span>Baterai</span><i><u id="hud-bat-bar"></u></i><b id="hud-bat-soc">100%</b>
-  </div>
-
-  <dl>
-    <dt>Tinggi</dt><dd id="hud-alt">0,00 m</dd>
-    <dt>Kecepatan</dt><dd id="hud-spd">0,0 m/s</dd>
-    <dt>Massa total</dt><dd id="hud-mass">0 kg</dd>
-    <dt>Tegangan dan arus</dt><dd id="hud-bat-v">0 V</dd>
-    <dt>Arah hidung ke rail</dt><dd id="hud-nose">tidak di mesin</dd>
-    <dt>Tenaga tiap motor</dt><dd id="hud-thr">0 0 0 0%</dd>
-    <dt>Motor drone</dt><dd id="hud-arm">Mati</dd>
-    <dt>Mode terbang</dt><dd id="hud-mode">angle</dd>
-    <dt>Sudut kamera FPV</dt><dd id="hud-cam">0°</dd>
-    <dt>Sensor jarak 3901-L0X</dt><dd id="hud-lidar">0,00 m</dd>
-  </dl>
-  <dl>
-    <dt>Boleh diambil</dt><dd id="hud-unlock">0 bola, 0 kubus</dd>
-    <dt>Lewat atas dinding</dt><dd id="hud-overfly">0 dari 3</dd>
-    <dt>Pelanggaran</dt><dd id="hud-viol">0</dd>
-    <dt>Drone aktif</dt><dd id="hud-drone">1</dd>
-  </dl>
-
-  <div id="ctl">
-    <b>Kendali</b>
+  <section class="pop" id="pop-kendali" aria-label="Kendali">
+    <header><h2>Kendali</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <div class="seg" role="group" aria-label="Siapa yang menerbangkan" title="Ganti pilot (P)">
+      <button data-pilot="auto">Pilot virtual</button><button data-pilot="manual">Manual</button>
+    </div>
     <div id="sticks" title="Posisi stick (Mode 2)">
       <figure><div class="gimbal"><i id="dot-left"></i></div><figcaption>Throttle, yaw</figcaption></figure>
       <figure><div class="gimbal"><i id="dot-right"></i></div><figcaption>Pitch, roll</figcaption></figure>
     </div>
-    <div id="rc"><span id="rc-status">Remote belum terhubung</span><button id="btn-rc">Kalibrasi remote</button></div>
-    <div class="seg wide" id="seg-alt" role="group" aria-label="Mode ketinggian" title="Mode ketinggian INAV (V)">
-      <button data-alt="off">Manual</button><button data-alt="althold">AltHold</button><button data-alt="surface">Surface</button>
-    </div>
     <div class="two">
       <button id="btn-arm" title="Arm atau disarm, saklar SA (Spasi)">Arm</button>
       <button id="btn-kill" title="Matikan semua motor, saklar SB (K)">Kill</button>
-      <button id="btn-link" title="Simulasi putus sinyal (L)">Putus sinyal</button>
-      <button id="btn-swap" title="Hanya saat mendarat di Launchpad (B)">Ganti baterai</button>
-      <button id="btn-drone" title="Pindah ke drone cadangan (N)">Drone cadangan</button>
-      <button id="btn-csv" title="Unduh catatan terbang">Unduh CSV</button>
     </div>
-    <details>
-      <summary>Tombol keyboard</summary>
+    <h3>Mode ketinggian</h3>
+    <div class="seg" id="seg-alt" role="group" aria-label="Mode ketinggian" title="Mode ketinggian INAV (V)">
+      <button data-alt="off">Manual</button><button data-alt="althold">AltHold</button><button data-alt="surface">Surface</button>
+    </div>
+    <h3>Remote</h3>
+    <p id="rc-status" class="soft">Remote belum terhubung</p>
+    <div class="two">
+      <button id="btn-rc">Kalibrasi remote</button>
+      <button id="btn-link" title="Simulasi putus sinyal (L)">Putus sinyal</button>
+    </div>
+  </section>
+</div>
+
+<!-- Tombol melayang kanan dan panelnya -->
+<div class="rail right" role="group" aria-label="Kamera dan pengaturan">
+  <button class="tile" data-pop="pop-kamera"><svg><use href="#i-kamera"/></svg>Kamera</button>
+  <button class="tile" data-pop="settings-drawer"><svg><use href="#i-atur"/></svg>Pengaturan</button>
+  <button class="tile" id="btn-optimizer"><svg><use href="#i-strategi"/></svg>Strategi</button>
+  <button class="tile" data-pop="pop-bantuan"><svg><use href="#i-bantuan"/></svg>Bantuan</button>
+</div>
+<div class="pops right">
+  <section class="pop" id="pop-kamera" aria-label="Kamera">
+    <header><h2>Kamera</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <div id="seg-cam" class="grid2" role="group" aria-label="Kamera" title="Kamera (C)">
+      <button data-cam="0">FPV</button><button data-cam="1">Ikuti drone</button><button data-cam="2">Atas</button><button data-cam="3">Pantry</button><button data-cam="4">Es krim</button><button data-cam="5">Oven</button>
+    </div>
+    <p class="soft">Seret untuk memutar dan gulir untuk mendekat, kecuali pada FPV.</p>
+  </section>
+
+  <section class="pop" id="settings-drawer" aria-label="Pengaturan">
+    <header><h2>Pengaturan</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <div class="seg" role="group" aria-label="Bagian pengaturan">
+      <button class="tab-btn active" data-tab="misi">Misi</button><button class="tab-btn" data-tab="pilot">Pilot</button><button class="tab-btn" data-tab="drone">Drone</button><button class="tab-btn" data-tab="inav">INAV</button>
+    </div>
+    <div class="drawer-body" id="settings-body"></div>
+    <div class="two">
+      <button id="btn-defaults">Nilai awal</button>
+      <button id="btn-apply" class="main">Terapkan dan ulang</button>
+    </div>
+  </section>
+
+  <section class="pop" id="pop-bantuan" aria-label="Bantuan">
+    <header><h2>Bantuan</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <a class="link" href="./mesin.html">Buka halaman mesin penarik</a>
+    <h3>Tombol keyboard</h3>
       <table>
         <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Throttle</td></tr>
         <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Yaw</td></tr>
@@ -112,29 +169,42 @@
         <tr><td><kbd>K</kbd> <kbd>L</kbd></td><td>Kill, putus sinyal</td></tr>
         <tr><td><kbd>R</kbd> <kbd>Esc</kbd></td><td>Ulang, jeda</td></tr>
       </table>
-    </details>
-  </div>
+    <h3>Batas simulasi</h3>
+    <p class="soft">Motor mengikuti uji pabrikan F60 Pro. Massa, drag, dan gesekan masih perkiraan. Denah arena adalah estimasi dari gambar booklet. Kendali meniru hukum kendali INAV 9.0.1.</p>
+  </section>
+</div>
 
-  <div class="two">
-    <button id="btn-settings">Pengaturan</button>
-    <button id="btn-optimizer">Bandingkan strategi</button>
+<!-- Bawah: telemetri, hook, baterai -->
+<dl id="tele" class="osd">
+  <div class="wide"><dt>Mode</dt><dd id="hud-mode">Angle</dd></div>
+  <div><dt title="Tinggi dari lantai">H</dt><dd id="hud-alt">0,0 m</dd></div>
+  <div><dt title="Jarak ke Launchpad">D</dt><dd id="hud-dist">0,0 m</dd></div>
+  <div><dt title="Kecepatan mendatar">Laju</dt><dd id="hud-spd">0,0 m/s</dd></div>
+  <div><dt title="Kecepatan naik atau turun">Naik</dt><dd id="hud-vs">0,0 m/s</dd></div>
+</dl>
+<div id="cargo">
+  <div id="prog" hidden><span id="hud-prog-name">Spool</span><i><u id="hud-prog-bar"></u></i><b id="hud-prog-val">0%</b></div>
+  <div id="hud-hooks" aria-hidden="true"></div>
+  <p id="hud-cargo" class="osd">Hook kosong</p>
+</div>
+<div id="power" class="osd">
+  <p id="hud-src">Keyboard</p>
+  <p id="batt"><svg viewBox="0 0 46 22" aria-hidden="true"><rect x="1" y="1" width="40" height="20" rx="4"/><path d="M44.5 7.5v7"/><rect id="hud-bat-bar" x="4" y="4" width="34" height="14" rx="1.5"/></svg><b id="hud-bat-soc">100%</b><span id="hud-volt">25,2 V</span></p>
+</div>
+
+<!-- Layar mulai dan jeda -->
+<section id="gate" aria-labelledby="gate-title">
+  <h1 id="gate-title">Simulator SAFMC 2027</h1>
+  <p id="gate-text">Ambil 6 payload sekaligus dari tiap mesin, lalu antar ke enam counter.</p>
+  <div class="seg" id="gate-pilot" role="group" aria-label="Siapa yang menerbangkan" title="Ganti pilot (P)">
+    <button data-pilot="auto">Pilot virtual</button><button data-pilot="manual">Manual</button>
   </div>
-  <p class="soft small">Motor mengikuti uji pabrikan F60 Pro. Massa, drag, dan gesekan masih perkiraan. Denah arena adalah estimasi dari gambar booklet. Kendali meniru hukum kendali INAV 9.0.1.</p>
-</aside>
+  <div class="row">
+    <button id="btn-play" class="main" title="Mulai atau lanjut (Esc)">Mulai misi</button>
+    <button id="btn-reset" title="Ulang dari awal (R)">Ulang</button>
+  </div>
+</section>
 </main>
-
-<!-- Pengaturan -->
-<aside id="settings-drawer" aria-label="Pengaturan" inert>
-  <div class="head"><h2>Pengaturan</h2><button id="btn-close-settings">Tutup</button></div>
-  <div class="seg wide tabs" role="group" aria-label="Bagian pengaturan">
-    <button class="tab-btn active" data-tab="misi">Misi</button><button class="tab-btn" data-tab="pilot">Pilot</button><button class="tab-btn" data-tab="drone">Drone</button><button class="tab-btn" data-tab="inav">INAV</button>
-  </div>
-  <div class="drawer-body" id="settings-body"></div>
-  <div class="two foot">
-    <button id="btn-defaults">Nilai awal</button>
-    <button id="btn-apply" class="main">Terapkan dan ulang</button>
-  </div>
-</aside>
 
 <!-- Kalibrasi remote -->
 <div id="rc-overlay" class="overlay hidden">

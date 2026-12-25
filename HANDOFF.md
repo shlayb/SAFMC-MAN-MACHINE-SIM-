@@ -16,8 +16,9 @@
   - `MissionEngine({ winch })` mengganti `t_pickup`/`t_drop` untuk payload yang punya mesin. Tanpa opsi itu (atau tanpa `stations`) perilaku lama tetap. CLI: `node scripts/benchmark.js --winch`.
   - Pilot Virtual: 48/48 dalam 2 trip pada 15 dari 16 run (fisika sintetis).
   - `npm test`: 63 tes lulus.
-- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
+- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry; gaya simulator diganti di sesi 039. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Tampilan simulator (sesi 039): 3D sepenuh layar dengan OSD gaya goggles, timer di tengah atas, dan panel dari tombol melayang (`web/index.html`, `web/style.css`, `web/hud.js`). Hanya tema gelap. `web/mesin.html` belum disamakan. `npm test`: 117 tes lulus.
 - Tembok (sesi 038): beanbag, bola, dan kubus dari mesin penarik sekarang tertahan tembok dan batas lapangan, saat dilempar maupun tergantung (`wallContacts` di `src/physics/hookRig.js`). Pantulan dan gesekannya ESTIMASI. `npm test`: 114 tes lulus.
 - Fisika P1 sampai P3 (sesi 037): motor listrik cocok dengan uji pabrikan F60 Pro, drag, ground effect, propwash, baterai yang bisa habis, noise gyro dan LiDAR dengan filter INAV, benturan dinding yang memutar drone, `tpa_breakpoint` 1200. Perbandingan dengan POLOT ada di log yang sama. `npm test`: 108 tes lulus.
 - Yaw (sesi 036-037): ayunan setelah yaw 0,6 s. Yaw penuh menaikkan drone ~7 m karena PID yaw jenuh; tunggu log blackbox.
