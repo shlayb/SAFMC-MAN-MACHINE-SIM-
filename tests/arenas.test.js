@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { expandLayout } from '../src/world/layouts.js';
+import { arenaChoices, expandLayout } from '../src/world/layouts.js';
 import { checkArena, segmentGap } from '../src/world/arenaRules.js';
+import { applyMatchSettings, pickMatchSettings } from '../src/net/matchSettings.js';
 import { MissionEngine } from '../src/mission/engine.js';
 
 const J = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
@@ -16,6 +17,15 @@ const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-3);
 test('ada 10 layout, id dan namanya unik, susunannya berbeda', () => {
   assert.equal(layouts.length, 10);
   for (const f of [(l) => l.id, (l) => l.name, (l) => JSON.stringify(l.walls)]) assert.equal(new Set(layouts.map(f)).size, 10);
+});
+
+test('simulator hanya menawarkan booklet dan layout yang sudah ACC', () => {
+  const list = arenaChoices(booklet, { layouts });
+  assert.deepEqual([...list.keys()], ['booklet', 'tiga-bilik', 'dua-kamar', 'kincir', 'dapur-berhadapan']);
+  assert.equal(list.get('booklet').arena, booklet);
+  for (const l of layouts) assert.ok(['acc', 'usulan'].includes(l.status), l.id);
+  const own = { arenaId: 'booklet', fovDeg: 95 }; // id arena lolos penyaring setelan room dan mengikuti pembuat room
+  for (const id of list.keys()) assert.equal(applyMatchSettings(own, pickMatchSettings({ arenaId: id, fovDeg: 60 })).arenaId, id);
 });
 
 test('denah booklet lolos pemeriksa yang sama', () => assert.deepEqual(failed(booklet), []));

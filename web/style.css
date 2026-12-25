@@ -118,8 +118,9 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 12px
 #gate{position:absolute;left:50%;bottom:128px;transform:translateX(-50%);display:grid;justify-items:center;gap:12px;padding:16px 20px;border-radius:14px;background:var(--panel);text-align:center;z-index:4}
 #gate h1{font-size:24px}#gate-text,#gate-pilot{display:none}#gate button{min-width:128px}
 [data-state=play] #gate,main:has(~.overlay:not(.hidden)) #gate{display:none}
-[data-state=start] #gate{inset:0;transform:none;padding:9vh 24px 7vh;border-radius:0;grid-template-rows:auto 1fr auto auto;gap:14px;background:rgb(9 11 13/.38);z-index:0;pointer-events:none}
-[data-state=start] #gate button{pointer-events:auto}
+[data-state=start] #gate{inset:0;transform:none;padding:9vh 24px 7vh;border-radius:0;grid-template-rows:auto 1fr auto auto auto;gap:14px;background:rgb(9 11 13/.38);z-index:0;pointer-events:none}
+[data-state=start] #gate :is(button,select){pointer-events:auto}
+#gate-pick{display:none}[data-state=start] #gate-pick,[data-state=done] #gate-pick{display:flex;align-items:center;gap:10px;width:300px;max-width:100%;font-weight:500}#gate-pick select{margin:0;flex:1}
 [data-state=start] #gate h1{font:600 clamp(36px,6vw,72px)/1 var(--num)}
 [data-state=start] #gate :is(h1,p){text-shadow:0 0 3px rgb(0 0 0/.8),0 2px 14px rgb(0 0 0/.7)}
 [data-state=start] #gate-text{display:block;font-size:19px;max-width:34em;text-wrap:balance}

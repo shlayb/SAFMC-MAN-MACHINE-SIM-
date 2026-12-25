@@ -56,9 +56,10 @@ export class FriendArena {
     if (key !== this.key) {
       this.key = key;
       if (this.field) this.root.remove(this.field);
+      this.mirror = makeMission(settings);
+      this.arena = this.mirror.arena; // arena mengikuti setelan pembuat room
       this.field = buildArena(this.arena, settings.wallHeightM, settings.wallLook === 'solid');
       this.root.add(this.field);
-      this.mirror = makeMission(settings);
       this.winch.attach(this.mirror.winch);
       for (const o of this.plain) o.visible = !settings.useWinch;
       this.payloads.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;

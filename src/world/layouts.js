@@ -23,6 +23,15 @@ function payloadStart(pickup) {
   };
 }
 
+/**
+ * Arena yang bisa dipilih di simulator: denah booklet, lalu layout yang sudah disetujui pemilik (status acc).
+ * booklet: isi data/arena.json, file: isi data/arenas.json. Hasil: Map id -> { id, name, arena }.
+ */
+export function arenaChoices(booklet, file) {
+  const list = [{ id: 'booklet', name: 'Booklet', arena: booklet }, ...file.layouts.filter((l) => l.status === 'acc').map((l) => ({ id: l.id, name: l.name, arena: expandLayout(l) }))];
+  return new Map(list.map((it) => [it.id, it]));
+}
+
 /** Satu layout ringkas -> arena lengkap. */
 export function expandLayout(layout) {
   const rect = ([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Halaman pilihan arena: menampilkan usulan layout data/arenas.json dalam 3D untuk dinilai pemilik.
-// Belum tersambung ke simulator (web/main.js).
+// Halaman pilihan arena: menampilkan layout data/arenas.json dalam 3D untuk dinilai pemilik.
+// Yang sudah ACC bisa dipilih di simulator (arenaChoices di src/world/layouts.js).
 import { arenaToThree } from '../src/render/coords.js';
 import { expandLayout } from '../src/world/layouts.js';
 import { checkArena } from '../src/world/arenaRules.js';
@@ -18,8 +18,8 @@ const zoneColor = (z) => (z.kind === 'pickup' ? COLOR.pickup : z.size_m[0] < 1 ?
 const WALL_H = 2, EYE = 1.2; // m; tinggi tembok TBD di booklet
 
 const items = [
-  { id: 'booklet', name: 'Denah booklet', idea: 'Layout di gambar booklet hal. 11, yang sekarang dipakai simulator. Ditampilkan sebagai pembanding, jadi tidak perlu dinilai.', arena: booklet },
-  ...file.layouts.map((l) => ({ id: l.id, name: l.name, idea: l.idea, arena: expandLayout(l) })),
+  { id: 'booklet', name: 'Denah booklet', idea: 'Layout di gambar booklet hal. 11. Ditampilkan sebagai pembanding, jadi tidak perlu dinilai.', arena: booklet },
+  ...file.layouts.map((l) => ({ id: l.id, name: l.name, idea: l.idea, from: l.from, acc: l.status === 'acc', arena: expandLayout(l) })),
 ];
 const report = (it) => (it.report ??= checkArena(it.arena));
 
@@ -36,13 +36,13 @@ const KEY = 'safmc-pilihan-arena';
 let votes = {};
 try { votes = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* penyimpanan dimatikan */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(votes)); } catch { /* tetap jalan tanpa simpan */ } };
-const mine = items.slice(1);
+const mine = items.slice(1).filter((it) => !it.acc); // yang sudah ACC tidak dinilai lagi
 const label = { acc: 'ACC', rev: 'Revisi' };
 const summary = () => ['Penilaian arena:', ...mine.map((it) => { const v = votes[it.id] ?? {}; return `- ${it.name}: ${label[v.v] ?? 'belum dinilai'}${v.n?.trim() ? `. Catatan: ${v.n.trim()}` : ''}`; })].join('\n');
 function drawVotes() {
   for (const it of items) {
-    const s = $(`st-${it.id}`), v = votes[it.id]?.v;
-    s.textContent = it === items[0] ? 'Pembanding' : label[v] ?? 'Belum dinilai';
+    const s = $(`st-${it.id}`), v = it.acc ? 'acc' : votes[it.id]?.v;
+    s.textContent = it === items[0] ? 'Pembanding' : it.acc ? 'Sudah ACC' : label[v] ?? 'Belum dinilai';
     s.className = v ?? '';
   }
   const n = (k) => mine.filter((it) => votes[it.id]?.v === k).length;
@@ -51,7 +51,8 @@ function drawVotes() {
 }
 
 // ---------- daftar dan panel ----------
-let cur = items.find((it) => it.id === location.hash.slice(1)) ?? items[1];
+const byHash = () => items.find((it) => it.id === location.hash.slice(1)) ?? mine[0] ?? items[1];
+let cur = byHash();
 $('list').innerHTML = items.map((it) => `<button data-id="${it.id}">${plan(it.arena)}<b>${it.name}</b><span id="st-${it.id}"></span></button>`).join('');
 let scene3d = null;
 
@@ -64,8 +65,9 @@ function show(it) {
     if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   $('name').textContent = it.name;
+  $('from').textContent = it.from ? `Pengganti ${it.from}` : it.acc ? 'Sudah ACC, bisa dipilih di simulator' : '';
   $('idea').textContent = it.idea;
-  $('vote').hidden = it === items[0];
+  $('vote').hidden = !mine.includes(it);
   $('note').value = votes[it.id]?.n ?? '';
   $('checks').innerHTML = rep.checks.map((c) => `<li class="${c.ok ? '' : 'no'}"><svg viewBox="0 0 24 24" role="img" aria-label="${c.ok ? 'sesuai' : 'tidak sesuai'}"><path d="${c.ok ? 'm4 12.5 5.5 5.5L20 6.5' : 'm6 6 12 12M18 6 6 18'}"/></svg><span>${c.text}</span><output>${c.value}</output></li>`).join('');
   const bar = (name, v, me) => `<span>${name}</span><i class="${me}" style="width:${(100 * v) / big}%"></i><output>${num(v, 0)} m</output>`;
@@ -75,7 +77,7 @@ function show(it) {
   scene3d?.set(it);
 }
 $('list').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.id; });
-addEventListener('hashchange', () => show(items.find((it) => it.id === location.hash.slice(1)) ?? items[1]));
+addEventListener('hashchange', () => show(byHash()));
 addEventListener('keydown', (e) => {
   if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
   const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -288,6 +290,9 @@ function build3d(THREE, OrbitControls) {
       $('seek').value = (1000 * flyAt) / (frames.length - 1);
       if (playing) draw();
     }
+    // bidang dekat ikut jarak kamera; bila terlalu kecil, lapisan warna lantai saling menembus dari jauh
+    const near = view === 'fly' ? 0.05 : Math.max(0.05, cam.position.distanceTo(orbit.target) * 0.1);
+    if (Math.abs(cam.near - near) > near * 0.05) { cam.near = near; cam.updateProjectionMatrix(); }
     renderer.render(scene, cam);
     for (const t of tags) {
       if (t.el.hidden) continue;

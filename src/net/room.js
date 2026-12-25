@@ -11,7 +11,7 @@ import { SnapshotEncoder, RemoteView } from './snapshot.js';
 import { ScoreLog, cleanFinal, cleanStatus, decide, isOut } from './result.js';
 import { applyMatchSettings, cleanName, pickMatchSettings } from './matchSettings.js';
 
-export const PROTOCOL = 2; // naikkan bila bentuk pesan atau fisika berubah sehingga versi lama tidak cocok lagi
+export const PROTOCOL = 3; // naikkan bila bentuk pesan atau fisika berubah sehingga versi lama tidak cocok lagi
 export const COUNTDOWN_MS = 3500;
 const SNAP_MS = 12, IDLE_MS = 250, STATUS_MS = 200, PING_MS = 1000, STALE_MS = 5000;
 const SETTLE_MS = 5000; // paling lama menunggu payload yang masih bergerak setelah semua drone hilang

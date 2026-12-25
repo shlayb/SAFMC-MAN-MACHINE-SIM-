@@ -8,6 +8,7 @@ import { makeCfg } from '../src/data/synthetic.js';
 import { nedToThree, quatThree, arenaToThree } from '../src/render/coords.js';
 import { clearDistance, clearElevation, orbitDir } from '../src/render/cameraClear.js';
 import { arenaToNed } from '../src/world/arena.js';
+import { arenaChoices } from '../src/world/layouts.js';
 import { MissionEngine, computeDynamicMass, createServingOrders } from '../src/mission/engine.js';
 import { VirtualPilot, MISSION_STRATEGIES } from '../src/pilot/virtualPilot.js';
 import { runMissionEpisodeAsync, aggregateAndRank, formatSweepCsv, BATTERY_PRESETS } from '../src/analysis/benchmark.js';
@@ -20,13 +21,18 @@ import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlight
 import { Pops, Toasts, drawOrders, drawReticle } from './hud.js';
 import { RoomUI } from './room.js';
 
-const [arena, baseControl, missionCfg, winchCfg, droneCfg] = await Promise.all([
+const [booklet, arenaFile, baseControl, missionCfg, winchCfg, droneCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
+  fetch('../data/arenas.json').then((r) => r.json()),
   fetch('../data/control.json').then((r) => r.json()),
   fetch('../data/mission.json').then((r) => r.json()),
   fetch('../data/winch.json').then((r) => r.json()),
   fetch('../data/drone.json').then((r) => r.json()),
 ]);
+
+const ARENAS = arenaChoices(booklet, arenaFile);
+const arenaChoice = (s) => ARENAS.get(s.arenaId) ?? ARENAS.get('booklet');
+let arena = booklet; // arena yang sedang dipakai; berganti lewat settings.arenaId
 
 const DT = baseControl.looptime_us.value * 1e-6; // 2000 Hz
 const PILOT_DIV = 20; // 100 Hz
@@ -169,7 +175,7 @@ function resetDroneAtLaunchpad() {
 }
 
 function makeMission(s) {
-  return new MissionEngine(arena, missionCfg, {
+  return new MissionEngine(arenaChoice(s).arena, missionCfg, {
     capacity: s.capacity,
     tPickupS: s.tPickupS,
     tDropS: s.tDropS,
@@ -185,6 +191,8 @@ function makeMission(s) {
 function applySettingsAndReset(newSettings) {
   settings = { ...newSettings };
   Object.assign(draft, settings); // objek yang sama dengan yang dipegang panel Settings, agar bisa diterapkan berulang
+  arena = arenaChoice(settings).arena;
+  $('gate-arena').value = arenaChoice(settings).id;
   rebuildArenaWalls();
 
   activeControl = buildActiveControl(settings);
@@ -276,6 +284,13 @@ document.querySelectorAll('[data-pilot]').forEach((b) => b.addEventListener('cli
 // Setelah diklik tetikus, fokus dilepas supaya Spasi tetap berarti Arm, bukan menekan tombol tadi lagi
 addEventListener('click', (e) => { if (e.detail) e.target.closest('main button')?.blur(); });
 
+$('gate-arena').replaceChildren(...[...ARENAS.values()].map((it) => new Option(it.name, it.id)));
+$('gate-arena').addEventListener('change', () => {
+  if (room.active) return; // di room, arena mengikuti Pengaturan pembuat room
+  applySettingsAndReset({ ...settings, arenaId: $('gate-arena').value });
+  if (!hasStartedOnce && !camTouched) { camIdx = 2; syncButtons(); } // perlihatkan denahnya; saat mulai pindah ke Ikuti drone
+  mountSettingsPanel();
+});
 $('btn-play').addEventListener('click', () => setPlaying(true));
 $('btn-pause').addEventListener('click', () => setPlaying(!playing));
 $('btn-full').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()));
@@ -325,7 +340,7 @@ function mountSettingsPanel() {
     if (key === 'wallLook') { settings.wallLook = d.wallLook; rebuildArenaWalls(); }
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
-  }, winchCfg.carrier.mass_kg.value);
+  }, winchCfg.carrier.mass_kg.value, [...ARENAS.values()]);
   room?.lockInputs($('settings-body'));
 }
 
@@ -632,6 +647,7 @@ function standBy(s) {
 room = new RoomUI({
   scene, arena, winchCfg, pops, toasts, makeMission,
   settings: () => settings,
+  arenaName: (s) => arenaChoice(s).name,
   applySettings: standBy,
   prepare(s) {
     pops.show(null);
@@ -704,22 +720,31 @@ function eventText({ type, detail }) {
 }
 
 // Nama tempat pada kamera atas
-const PLACES = [
-  ['Launchpad', arena.launchpad_start.pos, 0],
-  ['Pantry', arena.payload_start.pantry_beanbags.center, 1.4],
-  ['Ice cream maker', arena.payload_start.ice_cream_maker_foam_balls.center, -1.4],
-  ['Oven', arena.payload_start.oven_cubes.center, 1.4],
-  ['Serving counter', [9, 18.5], 0.8],
-].map(([name, [ax, ay], dy]) => {
+const placesOf = (a) => {
+  const [s1, s6] = ['serving_1', 'serving_6'].map((id) => a.zones.find((z) => z.id === id).center);
+  return [
+    ['Launchpad', a.launchpad_start.pos, 0],
+    ['Pantry', a.payload_start.pantry_beanbags.center, 1.4],
+    ['Ice cream maker', a.payload_start.ice_cream_maker_foam_balls.center, -1.4],
+    ['Oven', a.payload_start.oven_cubes.center, 1.4],
+    ['Serving counter', [(s1[0] + s6[0]) / 2, Math.max(s1[1], s6[1])], 0.8],
+  ];
+};
+const PLACES = placesOf(booklet).map(([name]) => {
   const el = document.createElement('span');
   el.textContent = name;
   $('labs').append(el);
-  return { el, at: new THREE.Vector3(...arenaToThree([ax, ay + dy, 0])) };
+  return { el, at: new THREE.Vector3() };
 });
+let placesArena = null;
 const tmpV = new THREE.Vector3();
 function placeLabels() {
   $('labs').hidden = camIdx !== 2;
   if (camIdx !== 2) return;
+  if (placesArena !== arena) {
+    placesArena = arena;
+    placesOf(arena).forEach(([, [ax, ay], dy], i) => PLACES[i].at.set(...arenaToThree([ax, ay + dy, 0])));
+  }
   for (const { el, at } of PLACES) {
     tmpV.copy(at).project(cam);
     el.style.transform = `translate(${((tmpV.x + 1) / 2) * view.clientWidth}px, ${((1 - tmpV.y) / 2) * view.clientHeight}px) translate(-50%, -50%)`;
