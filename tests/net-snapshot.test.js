@@ -9,6 +9,7 @@ import { makeCfg } from '../src/data/synthetic.js';
 import { arenaToNed } from '../src/world/arena.js';
 import { MissionEngine, computeDynamicMass } from '../src/mission/engine.js';
 import { VirtualPilot } from '../src/pilot/virtualPilot.js';
+import { makeRng } from '../src/physics/random.js';
 import { SensorModel } from '../src/physics/disturbances.js';
 import { flyingUnitItem } from '../src/world/winch.js';
 import { RemoteView, SnapshotEncoder, applyView } from '../src/net/snapshot.js';
@@ -43,6 +44,7 @@ test('satu perjalanan penuh dari pantry: arena cermin sama dengan aslinya, dan k
   let enc = null, bytes = 0, peak = 0, n = 0, worst = 0, hooked = 0;
   const mission = fly(75, (m, x, armed, ts) => {
     enc ??= new SnapshotEncoder(m);
+    enc.ack(view.seq);
     const text = JSON.stringify(enc.encode(x, armed, ts));
     if (n > 0) { bytes += text.length; peak = Math.max(peak, text.length); }
     n++;
@@ -76,7 +78,7 @@ test('payload mode timer (tanpa mesin penarik) ikut tampil', () => {
   a.state = b.state = 'carried';
   m.carried = [{ id: a.id, type: a.type, mass_kg: a.mass_kg }];
   m.dropped = [{ id: b.id, type: b.type, p: [1, 2, -0.5], resting: false }];
-  view.push(JSON.parse(JSON.stringify(new SnapshotEncoder(m).encode(x, false, 0))), 0);
+  assert.ok(view.push(JSON.parse(JSON.stringify(new SnapshotEncoder(m).encode(x, false, 0))), 0));
   applyView(view.sample(0), mirror);
   assert.deepEqual(mirror.carried.map((c) => c.id), [a.id]);
   assert.deepEqual(mirror.dropped.map((d) => [d.id, d.p]), [[b.id, [1, 2, -0.5]]]);
@@ -84,26 +86,59 @@ test('payload mode timer (tanpa mesin penarik) ikut tampil', () => {
 });
 
 test('gerakan tetap mulus walau jeda jaringan naik turun', () => {
-  const view = new RemoteView(), q = [10000, 0, 0, 0];
+  const view = new RemoteView(), q = [10000, 0, 0, 0], delays = [];
   const jitter = [30, 80, 35, 60, 90, 30, 45], arrive = [];
   let prev = 0;
-  for (let k = 0; k < 200; k++) { prev = Math.max(prev, k * 50 + jitter[k % 7]); arrive.push([prev, { ts: k * 50, p: [k * 50, 0, 0], q, a: 1, i: [], f: k ? 0 : 1 }]); } // 1 m/s
+  for (let k = 0; k < 600; k++) { prev = Math.max(prev, k * 16 + jitter[k % 7]); if (k % 40 !== 7) arrive.push([prev, { n: k + 1, k: 0, ts: k * 16, p: [k * 16, 0, 0], q, a: 1, i: [] }]); } // 1 m/s, 2,5% hilang
   let last = null, worst = 0;
   for (let t = 0; t < 9000; t += 16) {
     while (arrive.length && arrive[0][0] <= t) view.push(arrive.shift()[1], t);
     const v = view.sample(t);
-    if (t > 1000) worst = Math.max(worst, Math.abs(v.p[0] - last - 0.016));
+    if (t > 3000) { worst = Math.max(worst, Math.abs(v.p[0] - last - 0.016)); delays.push(t / 1000 - v.p[0]); }
     last = v?.p[0];
   }
   assert.ok(worst < 0.002, `loncatan terbesar ${worst * 1000} mm per frame`);
+  assert.ok(Math.max(...delays) < 0.13, `terlambat ${Math.max(...delays)} s`); // jaringannya sendiri 30 sampai 90 ms
 });
 
 test('potret rusak atau tanpa potret lengkap pertama ditolak; pindah ke Launchpad tidak digeser pelan', () => {
-  const view = new RemoteView({ delayMs: 0 }), ok = { ts: 0, p: [0, 0, 0], q: [1e4, 0, 0, 0], i: [], f: 1 };
-  assert.equal(view.push({ ...ok, f: 0 }, 0), false);
+  const view = new RemoteView({ delayMs: 0 }), ok = { n: 1, k: 0, ts: 0, p: [0, 0, 0], q: [1e4, 0, 0, 0], i: [] };
+  assert.equal(view.push({ ...ok, n: 9, k: 8 }, 0), false);
   for (const bad of [{ p: [1, 2] }, { q: null }, { ts: null }, { i: 3 }, { i: [[1e9, 0]] }, { i: [[0, 7]] }, { i: [[0, 0, 'a', 0, 0]] }]) assert.equal(view.push({ ...ok, ...bad }, 0), false);
   assert.equal(view.push(ok, 0), true);
-  view.push({ ...ok, f: 0, ts: 50, p: [8000, 0, 0] }, 50);
+  assert.equal(view.push(ok, 0), false, 'potret basi');
+  view.push({ ...ok, n: 2, ts: 50, p: [8000, 0, 0] }, 50);
   assert.deepEqual(view.sample(25).p, [0, 0, 0]);
   assert.deepEqual(view.sample(50).p, [8, 0, 0]);
+});
+
+test('potret yang hilang atau tiba terbalik tidak merusak arena teman', () => {
+  const m = new MissionEngine(arena, missionCfg, { winch }), mirror = new MissionEngine(arena, missionCfg, { winch });
+  const enc = new SnapshotEncoder(m), view = new RemoteView({ delayMs: 0 }), bodies = [...m.winch.bodies()], x = initialState(), rng = makeRng(3), wire = [];
+  for (let k = 0; k < 400; k++) {
+    const b = bodies[Math.floor(rng() * 24)];
+    b.p = [rng(), rng(), rng()];
+    b.item.state = ['field', 'carried', 'dropped'][Math.floor(rng() * 3)];
+    if (k > 380) enc.ack(view.seq);
+    const s = JSON.stringify(enc.encode(x, true, k * 16));
+    if (rng() > 0.3) wire.push(s); // 30% hilang
+    if (wire.length > 3) view.push(JSON.parse(wire.splice(Math.floor(rng() * 3), 1)[0]), k * 16); // urutan acak
+    if (rng() > 0.5) enc.ack(view.seq); // konfirmasi pun bisa hilang
+  }
+  const last = enc.encode(x, true, 9999);
+  assert.ok(view.push(JSON.parse(JSON.stringify(last)), 9999));
+  applyView(view.sample(9999), mirror);
+  [...mirror.winch.bodies()].forEach((b, i) => {
+    assert.equal(b.item.state, bodies[i].item.state);
+    assert.ok(dist(b.p, bodies[i].p) < 0.001, `payload ${i}`);
+  });
+  assert.ok(last.i.length < 24, 'yang sudah dikonfirmasi tidak dikirim lagi');
+});
+
+test('potret yang terlambat ditebak sebentar, lalu berhenti', () => {
+  const view = new RemoteView({ delayMs: 0 }), q = [1e4, 0, 0, 0];
+  for (let k = 0; k < 10; k++) view.push({ n: k + 1, k: 0, ts: k * 16, p: [k * 16, 0, 0], q, i: [] }, k * 16); // 1 m/s
+  view.sample(144);
+  assert.ok(Math.abs(view.sample(184).p[0] - 0.184) < 0.004);
+  assert.ok(Math.abs(view.sample(900).p[0] - 0.224) < 0.004, 'tidak terbang sendiri selamanya');
 });

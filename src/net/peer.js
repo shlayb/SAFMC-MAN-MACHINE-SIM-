@@ -9,7 +9,8 @@ const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'; // lisen
 const PEERJS_HASH = 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
 const PREFIX = 'safmc-mm-sim-'; // server PeerJS dipakai bersama aplikasi lain
 const OPEN_MS = 15_000, JOIN_MS = 20_000, DIAL_MS = 10_000, REDIAL_MS = 2000, DEAD_MS = 10_000, BEAT_MS = 500;
-const CONGESTED_BYTES = 64_000;
+const CONGESTED_BYTES = 1000; // potret yang antre lebih baik dilewati daripada datang terlambat
+const FAST_ID = 100; // nomor kanal potret, sama di kedua sisi
 
 export const ROOM_ERRORS = {
   bad_code: 'Kode room harus 6 huruf atau angka.',
@@ -54,17 +55,27 @@ function registered(peer) {
   });
 }
 
-/** Bungkus DataConnection PeerJS menjadi link untuk Room. */
+/**
+ * Bungkus DataConnection PeerJS menjadi link untuk Room. Kanal PeerJS berurutan dan tidak hilang; potret arena memakai
+ * kanal kedua pada sambungan yang sama, tanpa kirim ulang, supaya satu paket hilang tidak menahan yang berikutnya.
+ */
 function linkOf(conn) {
+  const fast = conn.peerConnection.createDataChannel('potret', { negotiated: true, id: FAST_ID, ordered: false, maxRetransmits: 0 });
   const link = {
     onmessage: null,
     onclose: null,
     send: (m) => { if (conn.open) conn.send(m); },
+    sendFast: (m) => { if (fast.readyState === 'open') fast.send(JSON.stringify(m)); },
     close: () => { if (conn.open) conn.close({ flush: true }); },
     kill: () => conn.close(),
-    get congested() { return (conn.dataChannel?.bufferedAmount ?? 0) + (conn.bufferSize ?? 0) > CONGESTED_BYTES; },
+    get congested() { return fast.bufferedAmount > CONGESTED_BYTES; },
   };
   conn.on('data', (m) => link.onmessage?.(m));
+  fast.onmessage = (e) => {
+    let m = null;
+    try { m = JSON.parse(e.data); } catch { return; }
+    if (m?.type === 'snap') link.onmessage?.(m);
+  };
   conn.on('close', () => link.onclose?.());
   conn.on('error', () => {}); // diikuti 'close'; tanpa pendengar, PeerJS melempar galat
   return link;

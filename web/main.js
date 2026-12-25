@@ -859,7 +859,7 @@ function frame(now) {
     acc = 0;
   }
 
-  room.frame({ mission, x, armed: out.armed }, dtWall);
+  room.frame({ mission, x, armed: out.armed, at: now }, dtWall);
 
   // Render scene & kamera
   const p = nedToThree(x.slice(IDX.p, IDX.p + 3));

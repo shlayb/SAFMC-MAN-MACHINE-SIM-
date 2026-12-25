@@ -288,7 +288,7 @@ test('keluar dengan sengaja', () => {
 test('pesan rusak dari luar tidak merusak room', () => {
   const { host, guest, step, m } = playing();
   for (const bad of [null, 5, 'x', {}, { type: 5 }, { type: 'constructor' }, { type: 'ping' }, { type: 'pong', t: 'a' }, { type: 'snap', round: 1 },
-    { type: 'snap', round: 1, s: { p: [1, 2, null], q: [1, 0, 0, 0], ts: 1, i: [] } }, { type: 'welcome', name: 'palsu' }, { type: 'reject' }, { type: 'settings', settings: { capacity: 1 }, rev: 9 }]) {
+    { type: 'snap', round: 1, s: { n: 1e6, k: 0, p: [1, 2, null], q: [1, 0, 0, 0], ts: 1, i: [] } }, { type: 'snap', round: 1, ack: 'x', s: null }, { type: 'welcome', name: 'palsu' }, { type: 'reject' }, { type: 'settings', settings: { capacity: 1 }, rev: 9 }]) {
     host.link.onmessage(bad);
   }
   assert.equal(host.phase, 'playing');

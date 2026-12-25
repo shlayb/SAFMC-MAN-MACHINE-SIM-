@@ -29,7 +29,7 @@
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
 - Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
-- Main bareng (sesi 040-042): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua dan jeda jaringan di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. `npm test`: 137 tes lulus.
+- Main bareng (sesi 040-043): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua dan jeda jaringan di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. Di jaringan tiruan antar rumah gambar teman tertinggal 76 ms tanpa macet (sesi 043). `npm test`: 139 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan

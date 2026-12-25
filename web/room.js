@@ -233,13 +233,13 @@ export class RoomUI {
     return null;
   }
 
-  /** Tiap frame, sebelum digambar. view: { mission, x, armed }. */
+  /** Tiap frame, sebelum digambar. view: { mission, x, armed, at }. */
   frame(view, dt) {
     if (!this.room) return;
     this.room.tick(this.room.phase === 'playing' ? view : null);
     const r = this.room;
     if (!r) return;
-    const now = r.clock(), seen = r.remote.sample(now);
+    const now = r.clock(), seen = r.remote.sample(view.at);
     if (seen) this.friend.sync(seen, dt);
     if (r.phase === 'countdown') $('count').textContent = Math.max(1, Math.ceil(r.countdownMs / 1000 - 0.5));
     else if (r.phase === 'playing') $('count').textContent = now < this.goUntil ? 'Mulai' : '';

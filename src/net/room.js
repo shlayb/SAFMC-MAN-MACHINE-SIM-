@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Satu room untuk dua pemain: pembuat room (host, arena kiri) dan tamu (guest, arena kanan) [booklet 3.3.2, 3.3.6.8].
 // Tanpa DOM dan tanpa jaringan: sambungan berupa objek link { send(obj), close(), congested, onmessage, onclose }
-// yang mengirim objek JSON secara berurutan dan tidak hilang (lihat peer.js).
+// yang mengirim objek JSON secara berurutan dan tidak hilang (lihat peer.js). Bila ada, sendFast(obj) dipakai untuk
+// potret arena: boleh hilang, tetapi tidak pernah menahan pesan berikutnya.
 //
 // Alur: waiting (host menunggu) / connecting (tamu) -> lobby -> countdown -> playing -> ended -> countdown ...
 //       closed = tidak bisa dipakai lagi; sebabnya di closedReason: full, version, replaced, host_left, left.
@@ -10,9 +11,9 @@ import { SnapshotEncoder, RemoteView } from './snapshot.js';
 import { ScoreLog, cleanFinal, cleanStatus, decide, isOut } from './result.js';
 import { applyMatchSettings, cleanName, pickMatchSettings } from './matchSettings.js';
 
-export const PROTOCOL = 1; // naikkan bila bentuk pesan atau fisika berubah sehingga versi lama tidak cocok lagi
+export const PROTOCOL = 2; // naikkan bila bentuk pesan atau fisika berubah sehingga versi lama tidak cocok lagi
 export const COUNTDOWN_MS = 3500;
-const SNAP_MS = 50, PING_MS = 1000, STALE_MS = 5000;
+const SNAP_MS = 12, IDLE_MS = 250, STATUS_MS = 200, PING_MS = 1000, STALE_MS = 5000;
 const SETTLE_MS = 5000; // paling lama menunggu payload yang masih bergerak setelah semua drone hilang
 
 const inRound = (phase) => phase === 'countdown' || phase === 'playing';
@@ -66,7 +67,8 @@ export class Room {
     this.finals = [null, null];
     this.outcome = null;
     this.outSince = null;
-    this.lastSnap = -Infinity;
+    this.lastSnap = this.lastStatus = -Infinity;
+    this.statusKey = '';
   }
 
   send(msg) { this.link?.send(msg); }
@@ -237,8 +239,8 @@ export class Room {
   get silentMs() { return this.link ? this.clock() - this.lastRecv : 0; }
 
   /**
-   * Panggil tiap frame. view: { mission, x, armed } selama ronde berjalan; boleh kosong (memakai yang terakhir),
-   * misalnya dari pewaktu saat tab tersembunyi.
+   * Panggil tiap frame. view: { mission, x, armed, at } selama ronde berjalan; at = jam frame (ms) yang diwakili x.
+   * Boleh kosong (memakai yang terakhir), misalnya dari pewaktu saat tab tersembunyi.
    */
   tick(view = null) {
     if (this.phase === 'closed') return;
@@ -255,14 +257,24 @@ export class Room {
       return; // view masih milik ronde lama
     }
     if (this.phase !== 'playing') return;
-    if (view) this.view = view;
+    if (view) { this.view = view; this.viewAt = now; }
     if (!this.view) return;
-    const { mission, x, armed } = this.view, s = this.log.update(mission);
+    const { mission, x, armed } = this.view;
     if (this.checkEnd(now)) return;
+    if (!view && now - this.viewAt < IDLE_MS) return; // gambar masih jalan: potret dikirim oleh frame, dengan jam yang tepat
     if (this.link && !this.link.congested && now - this.lastSnap >= SNAP_MS) {
       this.lastSnap = now;
       if (this.encoder?.mission !== mission) this.encoder = new SnapshotEncoder(mission);
-      this.send({ type: 'snap', round: this.round, s: this.encoder.encode(x, armed, now), m: { ...s, out: this.settledOut(now) } });
+      const snap = { type: 'snap', round: this.round, ack: this.remote.seq, s: this.encoder.encode(x, armed, view?.at ?? now) };
+      // skor dikirim saat berubah dan diulang berkala, karena potret boleh hilang
+      const { t, ...rest } = this.log.status, out = this.settledOut(now), key = JSON.stringify([rest, out]);
+      if (key !== this.statusKey || now - this.lastStatus >= STATUS_MS) {
+        snap.m = { t, ...rest, out };
+        this.statusKey = key;
+        this.lastStatus = now;
+      }
+      if (this.link.sendFast) this.link.sendFast(snap);
+      else this.link.send(snap);
     }
   }
 
@@ -274,7 +286,7 @@ export class Room {
   }
 
   checkEnd(now) {
-    const s = this.log.status;
+    const s = this.log.update(this.view.mission); // bisa dipanggil di antara dua frame: poin terakhir jangan sampai tertinggal
     if (s.completed === null && !s.timeout && !(this.remoteStatus.out && this.settledOut(now))) return false;
     this.endRound();
     return true;
@@ -282,8 +294,10 @@ export class Room {
 
   onSnap(m) {
     if (this.phase !== 'playing' && this.phase !== 'countdown') return;
-    if (m.round !== this.round || !this.remote.push(m.s, this.clock())) return;
-    this.remoteStatus = { ...cleanStatus(m.m), out: m.m?.out === true };
+    if (m.round !== this.round) return;
+    this.encoder?.ack(m.ack);
+    if (!this.remote.push(m.s, this.clock())) return;
+    if (m.m) this.remoteStatus = { ...cleanStatus(m.m), out: m.m.out === true };
     if (this.phase === 'playing' && this.view) this.checkEnd(this.clock());
   }
 
@@ -292,6 +306,7 @@ export class Room {
 
   endRound() {
     this.phase = 'ended';
+    if (this.view) this.log.update(this.view.mission);
     this.finals[this.me] = structuredClone(this.log.final());
     this.send({ type: 'final', round: this.round, final: this.finals[this.me] });
     this.emit('stop');
