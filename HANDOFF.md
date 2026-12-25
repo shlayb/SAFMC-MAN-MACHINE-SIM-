@@ -16,8 +16,9 @@
   - `MissionEngine({ winch })` mengganti `t_pickup`/`t_drop` untuk payload yang punya mesin. Tanpa opsi itu (atau tanpa `stations`) perilaku lama tetap. CLI: `node scripts/benchmark.js --winch`.
   - Pilot Virtual: 48/48 dalam 2 trip pada 15 dari 16 run (fisika sintetis).
   - `npm test`: 63 tes lulus.
-- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
+- Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry; gaya simulator diganti di sesi 039. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Tampilan simulator (sesi 039): 3D sepenuh layar dengan OSD gaya goggles, timer di tengah atas, dan panel dari tombol melayang (`web/index.html`, `web/style.css`, `web/hud.js`). Hanya tema gelap. `web/mesin.html` belum disamakan. `npm test`: 117 tes lulus.
 - Tembok (sesi 038): beanbag, bola, dan kubus dari mesin penarik sekarang tertahan tembok dan batas lapangan, saat dilempar maupun tergantung (`wallContacts` di `src/physics/hookRig.js`). Pantulan dan gesekannya ESTIMASI. `npm test`: 114 tes lulus.
 - Fisika P1 sampai P3 (sesi 037): motor listrik cocok dengan uji pabrikan F60 Pro, drag, ground effect, propwash, baterai yang bisa habis, noise gyro dan LiDAR dengan filter INAV, benturan dinding yang memutar drone, `tpa_breakpoint` 1200. Perbandingan dengan POLOT ada di log yang sama. `npm test`: 108 tes lulus.
 - Yaw (sesi 036-037): ayunan setelah yaw 0,6 s. Yaw penuh menaikkan drone ~7 m karena PID yaw jenuh; tunggu log blackbox.
@@ -28,7 +29,7 @@
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
 - Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
-- Main bareng (sesi 039): bagian koneksi selesai di `src/net` dan belum dipakai halaman web mana pun; menunggu perubahan UI dari agent lain masuk ke `main`. Cara memakainya ada di log 039. `npm test`: 132 tes lulus.
+- Main bareng (sesi 040): bagian koneksi selesai di `src/net` dan belum dipakai halaman web mana pun. Cara memakainya ada di log 040. `npm test`: 135 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -43,7 +44,7 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
-- Main bareng tahap 2 (setelah UI baru masuk `main`): layar room, dua arena, skor berdua; lihat log 039.
+- Main bareng tahap 2: layar room, dua arena, skor berdua dengan gaya goggles; lihat log 040.
 0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
 1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
 2. M6: runner simulasi batch multi-seed (evaluasi G-1..G-5 otomatis dengan Pilot Virtual), layar perbandingan konfigurasi/baterai (K-04), ekspor CSV (K-03), impor `diff all` INAV, Pilot Virtual mode Acro.

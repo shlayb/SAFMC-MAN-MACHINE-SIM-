@@ -193,7 +193,7 @@ export class Remote {
       switches: [`${cur?.ask}`, 'Saklar atau tombol mana saja. Tekan Lewati kalau mau tetap memakai keyboard.'],
       camera: [CAMERA.ask, `Tahan sebentar di tiap posisi. Terekam ${w?.positions ?? 0} dari 3. Kalau tidak pernah sampai 3, pindahkan saklar ini ke kanal yang terbaca sebagai sumbu. Tekan Lewati kalau tidak memakai servo kamera.`],
       done: ['Coba gerakkan stick dan saklar', 'Kalau ada arah yang terbalik, tekan Balik. Isi sudut kamera tiap posisi, plus untuk mendongak dan minus untuk menunduk. Lalu tekan Simpan.'],
-      test: ['Remote siap dipakai', this.kept === false ? 'Browser menolak menyimpan, jadi kalibrasi hilang saat halaman ditutup.' : 'Kalibrasi tersimpan di browser ini. Pilih Manual di panel untuk terbang.'],
+      test: ['Remote siap dipakai', this.kept === false ? 'Browser menolak menyimpan, jadi kalibrasi hilang saat halaman ditutup.' : 'Kalibrasi tersimpan di browser ini. Pilih Manual lewat tombol Kendali untuk terbang.'],
     }[step];
     this.drawChannels(input, step);
     $('rc-ask').textContent = ask;

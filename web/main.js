@@ -16,6 +16,7 @@ import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { WinchVisuals } from './winch3d.js';
 import { Remote } from './remote.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
+import { Pops, Toasts, drawOrders, drawReticle } from './hud.js';
 
 const [arena, baseControl, missionCfg, winchCfg, droneCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
@@ -57,21 +58,20 @@ new ResizeObserver(() => {
   cam.aspect = view.clientWidth / view.clientHeight;
   cam.updateProjectionMatrix();
 }).observe(view);
-// tema terang/gelap berubah: bangun ulang arena dengan warna baru dari style.css
-const retheme = () => rebuildArenaWalls(settings.wallHeightM);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
-new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+const pops = new Pops(), toasts = new Toasts($('toasts'));
 
 // Kamera selain FPV mengitari satu titik: seret untuk memutar, roda untuk mendekat.
 const deg = Math.PI / 180;
 const ORBIT = {
   1: { az: 0, el: 24, dist: 2.6 },    // ikuti drone; az relatif terhadap hidung
-  2: { az: 0, el: 89.9, dist: 31 },   // atas
+  2: { az: 0, el: 89.9, dist: 40 },   // atas; arena muat di antara OSD atas dan bawah
   3: { az: 32, el: 34, dist: 2.7 },   // pantry
   4: { az: 32, el: 34, dist: 2.7 },   // ice cream maker
   5: { az: 32, el: 36, dist: 3.3 },   // oven
 };
 let drag = null;
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 renderer.domElement.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; renderer.domElement.setPointerCapture(e.pointerId); });
 renderer.domElement.addEventListener('pointermove', (e) => {
   const o = ORBIT[camIdx];
@@ -95,7 +95,8 @@ let draft = { ...settings };
 let playing = false;
 let hasStartedOnce = false;
 let autopilot = true; // default dipilih di menu start: Pilot Virtual
-let camIdx = 3;       // pantry: mesin penarik langsung kelihatan
+let camIdx = 3;       // pantry: mesin penarik jadi latar layar mulai
+let camTouched = false; // kamera sudah dipilih pengguna; kalau belum, saat misi mulai pindah ke Ikuti drone
 let simSpeed = 1;
 let armSw = false, killSw = false, linkLoss = false;
 let kbThrottle = 1000;
@@ -220,11 +221,18 @@ function applySettingsAndReset(newSettings) {
 const press = (sel, key, value) => document.querySelectorAll(`${sel} button`).forEach((b) => b.setAttribute('aria-pressed', b.dataset[key] === String(value)));
 
 function syncButtons() {
-  $('btn-play').textContent = playing ? 'Jeda' : hasStartedOnce ? 'Lanjutkan' : 'Mulai misi';
-  $('pick-auto').setAttribute('aria-pressed', autopilot);
-  $('pick-manual').setAttribute('aria-pressed', !autopilot);
+  const state = playing ? 'play' : !hasStartedOnce ? 'start' : resultShown ? 'done' : 'pause';
+  document.body.dataset.state = state;
+  $('btn-play').textContent = state === 'start' ? 'Mulai misi' : 'Lanjutkan';
+  $('btn-play').hidden = state === 'done' && mission.finished;
+  $('btn-reset').textContent = state === 'done' ? 'Ulang misi' : 'Ulang';
+  $('btn-reset').classList.toggle('main', $('btn-play').hidden);
+  $('gate-title').textContent = { pause: 'Dijeda', done: 'Misi selesai' }[state] ?? 'Simulator SAFMC 2027';
+  $('btn-pause').setAttribute('aria-label', playing ? 'Jeda' : 'Lanjutkan');
+  $('btn-pause').querySelector('use').setAttribute('href', playing ? '#i-jeda' : '#i-main');
+  document.querySelectorAll('[data-pilot]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.pilot === 'auto') === autopilot));
   press('#seg-cam', 'cam', camIdx);
-  press('#seg-speed', 'speed', simSpeed);
+  $('btn-speed').textContent = `${simSpeed}x`;
   press('#seg-alt', 'alt', settings.altMode);
   $('btn-arm').setAttribute('aria-pressed', armSw || (autopilot && out?.armed === true));
   $('btn-kill').setAttribute('aria-pressed', killSw);
@@ -233,14 +241,17 @@ function syncButtons() {
 
 function setPlaying(v) {
   playing = v;
-  if (playing) hasStartedOnce = true;
+  if (playing && !hasStartedOnce) {
+    hasStartedOnce = true;
+    if (!camTouched) camIdx = 1;
+  }
   syncButtons();
 }
 
-function openSettings(open) {
-  $('settings-drawer').classList.toggle('open', open);
-  $('settings-drawer').inert = !open;
-  if (open) $('btn-close-settings').focus();
+function setCamera(i) {
+  camIdx = i;
+  camTouched = true;
+  syncButtons();
 }
 
 function setAutopilot(v) {
@@ -248,29 +259,22 @@ function setAutopilot(v) {
   if (v) { killSw = false; linkLoss = false; }
   syncButtons();
 }
-$('pick-auto').addEventListener('click', () => setAutopilot(true));
-$('pick-manual').addEventListener('click', () => setAutopilot(false));
+document.querySelectorAll('[data-pilot]').forEach((b) => b.addEventListener('click', () => setAutopilot(b.dataset.pilot === 'auto')));
 // Setelah diklik tetikus, fokus dilepas supaya Spasi tetap berarti Arm, bukan menekan tombol tadi lagi
 addEventListener('click', (e) => { if (e.detail) e.target.closest('main button')?.blur(); });
 
-// Topbar buttons
-$('btn-play').addEventListener('click', () => setPlaying(!playing));
+$('btn-play').addEventListener('click', () => setPlaying(true));
+$('btn-pause').addEventListener('click', () => setPlaying(!playing));
+$('btn-full').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()));
 $('btn-reset').addEventListener('click', () => {
   applySettingsAndReset(settings);
   if (!playing) setPlaying(true);
 });
 $('seg-cam').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cam]');
-  if (!b) return;
-  camIdx = Number(b.dataset.cam);
-  syncButtons();
+  if (b) setCamera(Number(b.dataset.cam));
 });
-$('seg-speed').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-speed]');
-  if (!b) return;
-  simSpeed = Number(b.dataset.speed);
-  syncButtons();
-});
+$('btn-speed').addEventListener('click', () => { simSpeed = { 1: 2, 2: 4, 4: 1 }[simSpeed]; syncButtons(); });
 $('seg-alt').addEventListener('click', (e) => {
   const b = e.target.closest('[data-alt]');
   if (!b) return;
@@ -281,9 +285,6 @@ $('seg-alt').addEventListener('click', (e) => {
   if (sel) sel.value = settings.altMode;
   syncButtons();
 });
-$('btn-settings').addEventListener('click', () => openSettings(!$('settings-drawer').classList.contains('open')));
-$('btn-close-settings').addEventListener('click', () => openSettings(false));
-
 // Settings tabs
 document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -310,7 +311,7 @@ function mountSettingsPanel() {
 
 $('btn-apply').addEventListener('click', () => {
   applySettingsAndReset(draft);
-  openSettings(false);
+  pops.show(null);
   if (!playing) setPlaying(true);
 });
 $('btn-defaults').addEventListener('click', () => {
@@ -322,6 +323,7 @@ $('btn-defaults').addEventListener('click', () => {
 $('btn-arm').addEventListener('click', () => { armSw = !armSw; syncButtons(); });
 $('btn-kill').addEventListener('click', () => { killSw = !killSw; if (killSw) autopilot = false; syncButtons(); });
 $('btn-link').addEventListener('click', () => { linkLoss = !linkLoss; syncButtons(); });
+$('btn-cta').addEventListener('click', () => { if (linkLoss) { linkLoss = false; syncButtons(); } else nextDrone(); });
 $('btn-swap').addEventListener('click', () => {
   const r = mission.swapBattery(x, fc.armed);
   if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
@@ -348,6 +350,7 @@ let optAbort = null;
 let optRanked = [];
 $('btn-optimizer').addEventListener('click', () => {
   if (playing) setPlaying(false);
+  pops.show(null);
   $('opt-overlay').classList.remove('hidden');
 });
 $('btn-opt-close').addEventListener('click', () => {
@@ -505,7 +508,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code.startsWith('Arrow') && !autopilot) e.preventDefault(); // jangan menggulir panel saat menerbangkan drone
   if (e.code === 'Escape') {
-    if ($('settings-drawer').classList.contains('open')) openSettings(false);
+    if (pops.open) pops.show(null);
     else if (!$('opt-overlay').classList.contains('hidden')) $('btn-opt-close').click();
     else if (!$('result-overlay').classList.contains('hidden')) $('result-overlay').classList.add('hidden');
     else setPlaying(!playing);
@@ -524,7 +527,7 @@ addEventListener('keydown', (e) => {
     const box = $('s-laserOn');
     if (box) box.checked = settings.laserOn;
   }
-  if (e.code === 'KeyC') { camIdx = (camIdx + 1) % 6; syncButtons(); }
+  if (e.code === 'KeyC') setCamera((camIdx + 1) % 6);
   if (e.code === 'KeyP') setAutopilot(!autopilot);
   if (e.code === 'KeyV') {
     const order = ['off', 'althold', 'surface'];
@@ -605,6 +608,7 @@ function fmtTime(s) {
 function showResultModal(sum) {
   resultShown = true;
   playing = false;
+  pops.show(null);
   syncButtons();
   $('res-title').textContent = `Skor ${sum.score}`;
   $('res-kicker').textContent = sum.disqualified ? 'Didiskualifikasi karena tiga kali lewat di atas dinding.'
@@ -691,12 +695,21 @@ function placeCamera(p) {
   cam.lookAt(...t);
 }
 
-let lastDroneBtn = 'Drone cadangan', lastCargo = null, lastRc = '', lastStatus = '', lastEvents = null, lastEvCount = -1;
+let lastDroneBtn = 'Drone cadangan', lastCargo = null, lastRc = '', lastStatus = null, lastCta = '', lastEvents = null, lastEvCount = -1;
 /** Status pilot virtual tanpa nama teknis. */
 function pilotText(s) {
   const t = s.replace(/green_beanbag|red_beanbag|foam_ball|cube_beanbag/g, (k) => PAYLOAD_NAME[k]).replace(/serving_(\d)/g, 'counter $1')
     .replace(/TOP BASE (pantry|ice_cream_maker|oven)/, (_, k) => `mesin ${STATION_NAME[k]}`).replace(' -> ', ' ke ').replace('Ice Cream Maker', 'es krim').replace('Oven', 'oven');
   return `${t.charAt(0).toUpperCase()}${t.slice(1)}.`;
+}
+
+/** Petunjuk saat parkir manual di mesin penarik; kosong bila tidak parkir. */
+function dockText() {
+  const st = mission.winch?.docked;
+  if (!st) return '';
+  if (st.motor) return 'Mesin sedang menarik payload.';
+  if (st.readyGroup()) return 'Payload sudah di pusat. Naik untuk mengait.';
+  return `Parkir di mesin ${STATION_NAME[st.id]}. ${st.id === 'pantry' ? 'Tekan H untuk hijau atau J untuk merah.' : 'Tekan F untuk menarik.'}`;
 }
 
 /** Arah hidung terhadap rail mesin di bawah drone, atau null bila tidak di atas mesin. waiting = ada payload yang menunggu dikait. */
@@ -714,6 +727,7 @@ function frame(now) {
   const manual = readManualSticks(dtWall);
   if (!sticks) sticks = manual;
   stepCamServo(manual.camera, dtWall);
+  if (!hasStartedOnce && !drag && !calmMotion.matches) ORBIT[3].az += dtWall * 5; // layar mulai: mesin berputar pelan
 
   if (playing) {
     acc += dtWall * simSpeed;
@@ -807,17 +821,22 @@ function frame(now) {
   sun.position.set(c[0] - 0.35 * w * 2.4, w * 2.4, c[2] + 0.55 * w * 2.4);
   renderer.render(scene, cam);
   placeLabels();
+  drawReticle(cam, nedToThree(x.slice(IDX.v, IDX.v + 3)), view.clientWidth, view.clientHeight, camIdx === 0);
 
   // Perbarui OSD
   const pwr = powerState(x, cfg, out.throttle);
   const sum = mission.summary();
   $('hud-time').textContent = fmtTime(sum.timeS);
+  const leftS = mission.missionDurationS - sum.timeS;
+  $('hud-limit').textContent = `/ ${fmtTime(mission.missionDurationS)}`;
+  $('clock').className = `osd ${leftS < 60 ? 'last' : leftS < 180 ? 'low' : ''}`;
   $('hud-score').textContent = String(sum.score);
   $('hud-trip').textContent = `${sum.trips}/${sum.maxTrips}`;
   $('hud-orders').textContent = `${sum.ordersCompleted}/${sum.ordersTotal}`;
   $('hud-unlock').textContent = `${sum.unlockedFoam} bola, ${sum.unlockedCube} kubus`;
   $('hud-drone').textContent = `${sum.activeDrone}, sisa ${sum.dronesLeft}`;
   $('hud-overfly').textContent = `${sum.wallOverflies} dari 3`;
+  drawOrders($('orders'), mission.orders);
   $('hud-overfly').className = sum.wallOverflies ? 'bad' : '';
   $('hud-viol').textContent = String(sum.violations);
   $('hud-viol').className = sum.violations ? 'bad' : '';
@@ -825,9 +844,9 @@ function frame(now) {
   const cargo = sum.carried.join();
   if (cargo !== lastCargo) {
     lastCargo = cargo;
-    $('hud-hooks').innerHTML = Array.from({ length: 6 }, (_, i) => `<s class="${sum.carried[i] ?? ''}"></s>`).join('');
+    $('hud-hooks').innerHTML = Array.from({ length: 6 }, (_, i) => `<span class="${sum.carried[i] ? `full ${sum.carried[i]}` : ''}"><s></s></span>`).join('');
     const kinds = [...new Set(sum.carried)];
-    $('hud-cargo').textContent = kinds.map((k) => `${sum.carried.filter((c) => c === k).length} ${PAYLOAD_NAME[k]}`).join(', ') || 'kosong';
+    $('hud-cargo').textContent = kinds.map((k) => `${sum.carried.filter((c) => c === k).length} ${PAYLOAD_NAME[k]}`).join(', ') || 'Hook kosong';
   }
 
   const pulling = mission.winch?.pulling ?? null;
@@ -835,6 +854,7 @@ function frame(now) {
     : mission.pickupTimer > 0 ? ['Ambil', mission.pickupTimer / mission.opts.tPickupS, 'var(--b)']
       : mission.dropTimer > 0 ? ['Lepas', mission.dropTimer / mission.opts.tDropS, 'var(--a)'] : ['Spool', 0, 'var(--b)'];
   const pct = Math.min(100, Math.round(prog * 100));
+  $('prog').hidden = !(pulling || pct > 0);
   $('hud-prog-name').textContent = progName;
   $('hud-prog-bar').style.width = `${pct}%`;
   $('hud-prog-bar').style.background = progColor;
@@ -843,49 +863,64 @@ function frame(now) {
   const socPct = Math.max(0, Math.min(100, x[IDX.soc] * 100));
   $('hud-bat-v').textContent = `${num(pwr.V, 1)} V, ${num(pwr.I, 1)} A`;
   $('hud-bat-soc').textContent = `${socPct.toFixed(0)}%`;
-  $('hud-bat-bar').style.width = `${socPct.toFixed(1)}%`;
-  $('hud-bat-bar').style.background = socPct > 20 ? 'var(--good)' : 'var(--bad)';
+  $('hud-volt').textContent = `${num(pwr.V, 1)} V`;
+  $('hud-bat-bar').setAttribute('width', (34 * socPct / 100).toFixed(1));
+  $('batt').className = socPct <= 20 ? 'empty' : socPct <= 35 ? 'low' : '';
+  $('hud-src').textContent = linkLoss ? 'Sinyal putus' : autopilot ? 'Pilot virtual' : manual.src === 'keyboard' ? 'Keyboard' : manual.src;
+  $('hud-src').className = linkLoss ? 'bad' : '';
 
-  $('hud-alt').textContent = `${num(-x[IDX.p + 2], 2)} m`;
+  $('hud-alt').textContent = `${num(Math.max(0, -x[IDX.p + 2]), 1)} m`;
+  $('hud-dist').textContent = `${num(Math.hypot(x[1] - arena.launchpad_start.pos[0], x[0] - arena.launchpad_start.pos[1]), 1)} m`;
+  $('hud-vs').textContent = `${num(Math.abs(x[5]) < 0.05 ? 0 : -x[5], 1)} m/s`;
   const ah = out?.althold;
   $('hud-lidar').textContent = !ah || ah.lidarTrusted ? `${num(-x[IDX.p + 2], 2)} m` : 'di luar jangkauan';
   $('hud-cam').textContent = `${Math.round(camServo.deg)}°`;
-  $('hud-spd').textContent = `${num(Math.hypot(x[3], x[4], x[5]), 1)} m/s`;
+  $('hud-spd').textContent = `${num(Math.hypot(x[3], x[4]), 1)} m/s`;
   $('hud-mass').textContent = `${num(cfg.mass.m + mission.hangingMassKg, 2)} kg`;
   const altTag = { off: '', althold: ', AltHold', surface: ', Surface' }[settings.altMode];
-  $('hud-mode').textContent = `${autopilot ? 'Angle' : settings.manualMode.charAt(0).toUpperCase() + settings.manualMode.slice(1)}${altTag}`;
+  $('hud-mode').textContent = `${autopilot ? 'Angle' : settings.manualMode.charAt(0).toUpperCase() + settings.manualMode.slice(1)}${altTag}${out?.armed ? '' : ', motor mati'}`;
   const nose = noseGuide();
   $('hud-nose').textContent = !nose ? 'tidak di mesin' : Math.abs(nose.err) < 0.5 ? 'lurus' : `${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kanan' : 'kiri'}`;
   $('hud-nose').style.color = nose && !nose.safe ? 'var(--bad)' : '';
-  $('hud-thr').textContent = `${(out?.throttle ?? [0, 0, 0, 0]).map((v) => Math.round(v * 100)).join(' ')}%`;
+  (out?.throttle ?? [0, 0, 0, 0]).forEach((v, i) => { $('hud-thr').children[i].firstChild.style.height = `${Math.round(v * 100)}%`; });
   $('hud-arm').textContent = out?.armed ? 'Menyala' : 'Mati';
-  const status = !hasStartedOnce ? 'Tekan Mulai misi. Seret untuk memutar tampilan.'
-    : !playing ? 'Dijeda.'
-      : mission.unitDown ? `${mission.events.some((e) => e.type.startsWith('crash') && /tipped/.test(e.detail)) ? 'Drone terguling' : 'Drone jatuh'}. Tekan ${$('btn-drone').textContent} (N).`
-      : linkLoss ? 'Sinyal putus, motor mati. Matikan tombol Putus sinyal, lalu arm ulang.'
-      : autopilot ? pilotText(pilot.statusText)
-        : mission.winch?.perched ? 'Corong tersangkut di ujung TOP BASE. Motor sedang menahan guling. Naik dulu, lalu geser ke tengah.'
-        : nose && !nose.safe && nose.waiting ? `Hook tidak akan kena. Putar hidung ${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kiri' : 'kanan'} sebelum naik.`
-        : `Manual dengan ${sticks.src}.${mission.winch?.docked ? ` Parkir di mesin ${STATION_NAME[mission.winch.docked.id]}.` : ''}`;
   const canRecover = mission.unitDown && mission.droneStatus[mission.activeDrone] === 'active';
   const droneBtn = canRecover ? 'Kembali ke Launchpad' : 'Drone cadangan';
+  const [status, warn] = !playing ? ['', false] // layar mulai dan jeda sudah menjelaskan
+    : mission.unitDown ? [mission.events.some((e) => e.type.startsWith('crash') && /tipped/.test(e.detail)) ? 'Drone terguling' : 'Drone jatuh', true]
+      : linkLoss ? ['Sinyal putus, motor mati. Sambungkan lagi, lalu arm ulang.', true]
+        : autopilot ? [pilotText(pilot.statusText), false]
+          : mission.winch?.perched ? ['Corong tersangkut di ujung TOP BASE. Motor sedang menahan guling. Naik dulu, lalu geser ke tengah.', true]
+            : nose && !nose.safe && nose.waiting ? [`Hook tidak akan kena. Putar hidung ${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kiri' : 'kanan'} sebelum naik.`, true]
+              : [dockText(), false];
+  const cta = !playing ? '' : mission.unitDown && (canRecover || mission.droneStatus.includes('standby')) ? `${droneBtn} (N)` : linkLoss ? 'Sambungkan sinyal (L)' : '';
   if (droneBtn !== lastDroneBtn) $('btn-drone').textContent = lastDroneBtn = droneBtn;
   const rcText = !remote.pad ? 'Remote belum terhubung' : manual.calibrated ? `${remote.name} siap`
     : manual.key ? `${remote.name} siap, susunan gamepad standar` : `${remote.name} belum dikalibrasi, masih memakai keyboard`;
   if (rcText !== lastRc) $('rc-status').textContent = lastRc = rcText;
-  if (status !== lastStatus) $('hud-pilot-status').textContent = lastStatus = status;
+  if (status !== lastStatus) {
+    $('hud-pilot-status').textContent = lastStatus = status;
+    $('hud-pilot-status').classList.toggle('warn', warn);
+  }
+  if (cta !== lastCta) {
+    lastCta = cta;
+    $('btn-cta').hidden = !cta;
+    $('btn-cta').textContent = cta;
+  }
 
   updateStickDots(sticks);
 
   if (mission.events !== lastEvents || mission.events.length !== lastEvCount) {
+    if (mission.events !== lastEvents) { lastEvCount = 0; toasts.clear(); }
+    for (const e of mission.events.slice(lastEvCount)) if (!e.type.startsWith('crash') && (autopilot || e.type !== 'dock')) toasts.add(eventText(e)); // jatuh dan parkir manual sudah tampil sebagai status
     lastEvents = mission.events;
     lastEvCount = mission.events.length;
-    $('events').replaceChildren(...mission.events.slice(-4).map((e) => {
+    $('events').replaceChildren(...(lastEvCount ? mission.events.slice(-30).reverse().map((e) => {
       const li = document.createElement('li'), t = document.createElement('time');
       t.textContent = fmtTime(e.t);
       li.append(t, eventText(e));
       return li;
-    }));
+    }) : [Object.assign(document.createElement('li'), { className: 'soft', textContent: 'Belum ada kejadian.' })]));
   }
 
   requestAnimationFrame(frame);
