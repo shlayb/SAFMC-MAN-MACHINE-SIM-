@@ -65,9 +65,10 @@ function show(it) {
     if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   $('name').textContent = it.name;
-  $('from').textContent = it.from ? `Pengganti ${it.from}` : it.acc ? 'Sudah ACC, bisa dipilih di simulator' : '';
+  $('from').textContent = it.acc ? 'Sudah ACC, bisa dipilih di simulator' : it.from ? `Pengganti ${it.from}` : '';
   $('idea').textContent = it.idea;
   $('vote').hidden = !mine.includes(it);
+  $('done').hidden = !mine.length; // semua sudah ACC, tidak ada yang perlu disalin
   $('note').value = votes[it.id]?.n ?? '';
   $('checks').innerHTML = rep.checks.map((c) => `<li class="${c.ok ? '' : 'no'}"><svg viewBox="0 0 24 24" role="img" aria-label="${c.ok ? 'sesuai' : 'tidak sesuai'}"><path d="${c.ok ? 'm4 12.5 5.5 5.5L20 6.5' : 'm6 6 12 12M18 6 6 18'}"/></svg><span>${c.text}</span><output>${c.value}</output></li>`).join('');
   const bar = (name, v, me) => `<span>${name}</span><i class="${me}" style="width:${(100 * v) / big}%"></i><output>${num(v, 0)} m</output>`;

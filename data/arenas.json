@@ -1,7 +1,7 @@
 {
   "meta": {
     "booklet": "SAFMC 2027 Man-Machine v2.1 (22 Des 2026), bagian 3.2 Playfield",
-    "status": "Sepuluh USULAN layout untuk latihan, dibuat sendiri karena booklet menyebut layout bisa berubah tanpa pemberitahuan. BUKAN layout resmi panitia. Semua posisi tembok, wilayah, dan zona berlabel estimasi; ukuran zona dari legenda booklet. status per layout: acc = disetujui pemilik dan bisa dipilih di simulator; usulan = menunggu penilaian di web/arena.html. from = layout lama yang digantikan setelah diminta revisi.",
+    "status": "Sepuluh layout untuk latihan, dibuat sendiri karena booklet menyebut layout bisa berubah tanpa pemberitahuan. BUKAN layout resmi panitia. Semua posisi tembok, wilayah, dan zona berlabel estimasi; ukuran zona dari legenda booklet. status per layout: acc = disetujui pemilik dan bisa dipilih di simulator; usulan = menunggu penilaian di web/arena.html. from = layout lama yang digantikan setelah diminta revisi.",
     "format": "Ringkas; diubah menjadi arena lengkap oleh src/world/layouts.js dan diperiksa oleh src/world/arenaRules.js. Satuan meter, kerangka sama dengan data/arena.json. walls: [x1, y1, x2, y2]. regions: [x0, y0, x1, y1]. serving: pusat counter pertama dan arah deretnya.",
     "fixed": "Garis merah di y = 5, pantry dan Launchpad 5x5 m di bawahnya, mengikuti gambar booklet hal. 11."
   },
@@ -43,8 +43,8 @@
       "serving": { "start": [6.5, 7], "along": "x" }
     },
     {
-      "id": "tiga-rak", "name": "Tiga Rak", "status": "usulan", "from": "Ular Mendatar", "launchpad": "right",
-      "idea": "Tiga ruang bertingkat di kanan, semuanya terbuka ke satu lorong di kiri. Dulu drone harus melewati semua ruang berurutan, sekarang bisa langsung masuk ke ruang yang dituju.",
+      "id": "tiga-rak", "name": "Tiga Rak", "status": "acc", "from": "Ular Mendatar", "launchpad": "right",
+      "idea": "Tiga ruang bertingkat di kanan, semuanya terbuka ke satu lorong di kiri. Drone bisa langsung masuk ke ruang yang dituju.",
       "regions": { "oven": [8, 5, 20, 9.5], "serving_counter_region": [8, 9.5, 20, 14.7], "ice_cream_maker": [8, 14.7, 20, 20] },
       "walls": [[4, 5, 20, 5], [4, 5, 4, 9], [8, 9.5, 20, 9.5], [8, 14.7, 20, 14.7], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [9, 2.5], "oven": [13.8, 7.25], "ice_cream_maker": [16.8, 17.4] },
@@ -52,8 +52,8 @@
       "serving": { "start": [11.5, 12.1], "along": "x" }
     },
     {
-      "id": "cerobong", "name": "Cerobong", "status": "usulan", "from": "Ular Tegak", "launchpad": "left",
-      "idea": "Satu lorong tegak di tengah menggantikan empat lorong naik turun. Drone keluar di ujung atasnya, lalu turun ke kamar kiri atau kanan. Counter ada di atas.",
+      "id": "cerobong", "name": "Cerobong", "status": "acc", "from": "Ular Tegak", "launchpad": "left",
+      "idea": "Satu lorong tegak di tengah. Drone keluar di ujung atasnya, lalu turun ke kamar kiri atau kanan. Counter ada di atas.",
       "regions": { "ice_cream_maker": [0, 8.5, 8, 14], "oven": [12, 8.5, 20, 14], "serving_counter_region": [4, 15.5, 16, 20] },
       "walls": [[0, 5, 16, 5], [0, 8.5, 8, 8.5], [12, 8.5, 20, 8.5], [8, 8.5, 8, 13], [12, 8.5, 12, 13], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [10, 2.5], "ice_cream_maker": [2.3, 10.8], "oven": [17.7, 10.8] },
@@ -61,8 +61,8 @@
       "serving": { "start": [8.25, 17.9], "along": "x" }
     },
     {
-      "id": "spiral-pendek", "name": "Spiral Pendek", "status": "usulan", "from": "Spiral", "launchpad": "right",
-      "idea": "Lorong masih melingkar, tapi ruang tengah sekarang punya pintu di sisi atas. Drone tidak perlu memutari seluruh lapangan untuk sampai ke counter.",
+      "id": "spiral-pendek", "name": "Spiral Pendek", "status": "acc", "from": "Spiral", "launchpad": "right",
+      "idea": "Lorong melingkari ruang besar berisi counter, yang pintunya ada di sisi atas. Ice cream maker dan oven ada di sepanjang lorong.",
       "regions": { "ice_cream_maker": [8.5, 16, 15, 20], "oven": [15, 5, 20, 13], "serving_counter_region": [4, 5, 15, 13] },
       "walls": [[4, 5, 20, 5], [4, 5, 4, 16], [8.5, 16, 15, 16], [15, 5, 15, 16], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [9, 2.5], "ice_cream_maker": [10.6, 18], "oven": [17.5, 7.5] },
@@ -70,8 +70,8 @@
       "serving": { "start": [7.75, 9.5], "along": "x" }
     },
     {
-      "id": "dua-sayap", "name": "Dua Sayap", "status": "usulan", "from": "Dua Gerbang", "launchpad": "right",
-      "idea": "Pintu keluar pantry tinggal satu, di tengah. Drone memilih sayap kiri atau kanan, naik lewat tepi lapangan, lalu turun ke ruang stasiun di tengah. Kedua sayap bertemu di counter.",
+      "id": "dua-sayap", "name": "Dua Sayap", "status": "acc", "from": "Dua Gerbang", "launchpad": "right",
+      "idea": "Pintu keluar pantry ada di tengah. Drone memilih sayap kiri atau kanan, naik lewat tepi lapangan, lalu turun ke ruang stasiun di tengah. Kedua sayap bertemu di counter.",
       "regions": { "ice_cream_maker": [4, 9, 10, 14], "oven": [10, 9, 16, 14], "serving_counter_region": [4, 15, 16, 20] },
       "walls": [[0, 5, 8, 5], [12, 5, 20, 5], [4, 9, 16, 9], [4, 9, 4, 13.5], [16, 9, 16, 13.5], [10, 9, 10, 13.5], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [7, 2.5], "ice_cream_maker": [8, 11.2], "oven": [12, 11.2] },
@@ -79,8 +79,8 @@
       "serving": { "start": [8.25, 18], "along": "x" }
     },
     {
-      "id": "teluk", "name": "Teluk", "status": "usulan", "from": "Pulau Tengah", "launchpad": "left",
-      "idea": "Ruang counter tidak lagi berdiri sendiri di tengah, tapi menempel di balik tembok pantry dan terbuka ke atas. Ice cream maker di sebelah kirinya, oven di seberang kanan atas.",
+      "id": "teluk", "name": "Teluk", "status": "acc", "from": "Pulau Tengah", "launchpad": "left",
+      "idea": "Ruang counter menempel di balik tembok pantry dan terbuka ke atas. Ice cream maker di sebelah kirinya, oven di seberang kanan atas.",
       "regions": { "ice_cream_maker": [0, 5, 5, 11], "serving_counter_region": [5, 5, 16, 11], "oven": [12, 15, 20, 20] },
       "walls": [[0, 5, 16, 5], [16, 5, 16, 11], [5, 5, 5, 11], [12, 15, 20, 15], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [11, 2.5], "ice_cream_maker": [2.5, 7.2], "oven": [17.7, 17.5] },
@@ -88,8 +88,8 @@
       "serving": { "start": [8.75, 8], "along": "x" }
     },
     {
-      "id": "empat-sudut", "name": "Empat Sudut", "status": "usulan", "from": "Panel Bebas", "launchpad": "left",
-      "idea": "Semua tembok sekarang menempel ke tepi. Tiap sudut punya fungsi: pintu pantry, oven, counter, dan ice cream maker, dengan aula terbuka di tengahnya.",
+      "id": "empat-sudut", "name": "Empat Sudut", "status": "acc", "from": "Panel Bebas", "launchpad": "left",
+      "idea": "Tiap sudut punya fungsi: pintu pantry, oven, counter, dan ice cream maker, dengan aula terbuka di tengahnya.",
       "regions": { "oven": [0, 5, 9, 13], "serving_counter_region": [0, 13, 12, 20], "ice_cream_maker": [12, 13, 20, 20] },
       "walls": [[0, 5, 16, 5], [16, 5, 16, 9.3], [0, 13, 8, 13], [12, 13, 12, 20], [16, 13, 20, 13], [0, 5, 0, 20], [20, 5, 20, 20]],
       "pickup": { "pantry": [10, 2.5], "oven": [2.5, 8.6], "ice_cream_maker": [18, 18] },

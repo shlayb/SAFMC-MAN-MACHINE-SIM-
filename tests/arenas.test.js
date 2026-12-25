@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Sepuluh usulan layout di data/arenas.json: patuh aturan PLAYFIELD booklet v2.1 dan bisa dimuat mesin misi.
+// Sepuluh layout latihan di data/arenas.json: patuh aturan PLAYFIELD booklet v2.1 dan bisa dimuat mesin misi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,9 +21,9 @@ test('ada 10 layout, id dan namanya unik, susunannya berbeda', () => {
 
 test('simulator hanya menawarkan booklet dan layout yang sudah ACC', () => {
   const list = arenaChoices(booklet, { layouts });
-  assert.deepEqual([...list.keys()], ['booklet', 'tiga-bilik', 'dua-kamar', 'kincir', 'dapur-berhadapan']);
+  assert.deepEqual([...list.keys()], ['booklet', 'tiga-bilik', 'dua-kamar', 'kincir', 'dapur-berhadapan', 'tiga-rak', 'cerobong', 'spiral-pendek', 'dua-sayap', 'teluk', 'empat-sudut']);
   assert.equal(list.get('booklet').arena, booklet);
-  for (const l of layouts) assert.ok(['acc', 'usulan'].includes(l.status), l.id);
+  assert.ok(!arenaChoices(booklet, { layouts: [{ ...layouts[0], status: 'usulan' }] }).has(layouts[0].id));
   const own = { arenaId: 'booklet', fovDeg: 95 }; // id arena lolos penyaring setelan room dan mengikuti pembuat room
   for (const id of list.keys()) assert.equal(applyMatchSettings(own, pickMatchSettings({ arenaId: id, fovDeg: 60 })).arenaId, id);
 });

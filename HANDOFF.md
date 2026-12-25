@@ -31,7 +31,7 @@
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
 - Main bareng (sesi 040-043): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua dan jeda jaringan di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. Di jaringan tiruan antar rumah gambar teman tertinggal 76 ms tanpa macet (sesi 043). `npm test`: 139 tes lulus.
 - Tembok (sesi 044): bawaannya padat, bisa dibuat tembus pandang di Pengaturan > Misi; kamera pengikut maju atau naik bila terhalang. `npm test`: 143 tes lulus.
-- Pilihan arena (sesi 045-046): selain Booklet, simulator dan main bareng bisa memakai Tiga Bilik, Dua Kamar, Kincir, dan Dapur Berhadapan (ACC pemilik). Enam layout pengganti menunggu penilaian di `web/arena.html`. Data dan statusnya di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`. `npm test`: 159 tes lulus.
+- Pilihan arena (sesi 045-047): selain Booklet, simulator dan main bareng bisa memakai 10 layout latihan yang semuanya sudah ACC pemilik (sesi 047); denah 3D-nya di `web/arena.html`. Data dan statusnya di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`. `npm test`: 159 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -46,7 +46,7 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
-- Pilihan arena: pemilik menilai enam layout pengganti di `web/arena.html` (`node serve.js`, lalu `http://localhost:8080/web/arena.html`). Setelah ACC, ubah `status` menjadi `acc` di `data/arenas.json`; daftar arena di `tests/arenas.test.js` ikut diperbarui.
+- Menambah arena: tulis layout berstatus `usulan` di `data/arenas.json`, pemilik menilai di `web/arena.html`, lalu ubah menjadi `acc`; jumlah dan daftar arena di `tests/arenas.test.js` ikut diperbarui.
 - Sesuaikan simulator dengan booklet v2.1: carrier maks 200 g, payload dilepas satu per satu, aturan ganti baterai (log 045).
 - Main bareng: pemilik mencoba dengan teman di dua laptop dan dua jaringan; laporkan jeda jaringan (kanan atas) dan kelancaran gambar.
 0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
