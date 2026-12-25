@@ -30,7 +30,7 @@ const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 /** Nilai mentah satu sumbu -> 1000..2000 us. ch: { axis, min, center, max, invert, deadband, spring }. */
 export function axisToUs(raw, ch) {
   const lo = ch.min + (ch.max - ch.min) * END_MARGIN, hi = ch.max - (ch.max - ch.min) * END_MARGIN;
-  if (!ch.spring) { // throttle: tidak kembali ke tengah, jadi linear dari ujung ke ujung
+  if (!ch.spring) { // throttle remote RC: tidak kembali ke tengah, jadi linear dari ujung ke ujung
     const f = clamp((raw - lo) / (hi - lo), 0, 1);
     return 1000 + 1000 * (ch.invert ? 1 - f : f);
   }
@@ -109,7 +109,8 @@ export function parseCalibration(data, axisCount = Infinity) {
  *   done    -> result berisi kalibrasi
  */
 export class CalibrationWizard {
-  constructor() { this.restart(); }
+  /** deadband: batas bawah deadband tengah; gamepad perlu lebih besar daripada remote RC. */
+  constructor({ deadband = 0.01 } = {}) { this.deadband = deadband; this.restart(); }
 
   restart() {
     this.step = 'rest';
@@ -191,7 +192,7 @@ export class CalibrationWizard {
     const moved = this.movedAxes(), reach = moved.map((i) => ({ i, r: this.reach(ax[i], i) })).sort((a, b) => b.r - a.r);
     if (this.waitRelease) {
       if (reach.every(({ r }) => r < 0.25)) { this.waitRelease = false; this.warning = ''; }
-      else this.warning = 'Kembalikan stick ke posisi awal: throttle di bawah, yang lain di tengah.';
+      else this.warning = 'Kembalikan semua stick ke posisi awal, seperti saat titik tengah direkam.';
       return;
     }
     const [top, second] = reach;
@@ -203,9 +204,11 @@ export class CalibrationWizard {
     this.progress = Math.min(1, this.timer / HOLD_S);
     if (this.timer < HOLD_S) return;
     const { id } = STICKS[this.index], i = top.i;
+    // throttle yang diam di tengah rentangnya = stick berpegas (gamepad), jadi perlu titik tengah seperti stick lain
+    const centered = Math.abs(this.rest[i] - (this.min[i] + this.max[i]) / 2) < 0.2 * (this.max[i] - this.min[i]);
     this.result.sticks[id] = {
       axis: i, min: this.min[i], center: this.rest[i], max: this.max[i], invert: ax[i] < this.rest[i],
-      deadband: Math.max(0.01, this.noise[i] * 1.5), spring: id !== 'throttle',
+      deadband: Math.max(this.deadband, this.noise[i] * 1.5), spring: id !== 'throttle' || centered,
     };
     this.timer = this.progress = 0;
     this.waitRelease = true;

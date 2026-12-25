@@ -552,7 +552,7 @@ function stepCamServo(position, dt) {
   camServo.deg ??= goal;
   camServo.deg += Math.max(-camServo.speed * dt, Math.min(camServo.speed * dt, goal - camServo.deg));
 }
-let remoteUsed = false, lastSwitch = {};
+let remoteUsed = null, lastSwitch = {}; // remoteUsed: pengenal remote yang sedang dipakai
 /** Saklar remote bekerja saat berpindah posisi, jadi tombol di layar dan keyboard tetap bisa dipakai. */
 function applyRemoteSwitches(sw) {
   if (!sw) return;
@@ -563,17 +563,16 @@ function applyRemoteSwitches(sw) {
 }
 
 function readManualSticks(dt) {
-  const rc = remote.read();
+  const rc = remote.read(), key = rc?.key ?? null;
+  // kabel lepas saat terbang manual = sinyal putus, bukan pindah diam-diam ke keyboard atau remote lain
+  if (remoteUsed !== key) {
+    lastSwitch = {};
+    if (remoteUsed && playing && !autopilot && out?.armed) { linkLoss = true; syncButtons(); }
+    remoteUsed = key;
+  }
   if (rc) {
-    remoteUsed = true;
     applyRemoteSwitches(rc.switches);
     return rc;
-  }
-  // kabel lepas saat terbang manual = sinyal putus, bukan pindah diam-diam ke keyboard
-  if (remoteUsed) {
-    remoteUsed = false;
-    lastSwitch = {};
-    if (playing && !autopilot && out?.armed) { linkLoss = true; syncButtons(); }
   }
   const k = (c) => (keys.has(c) ? 1 : 0);
   if (k('KeyW')) kbThrottle += 400 * dt;
@@ -873,7 +872,8 @@ function frame(now) {
   const canRecover = mission.unitDown && mission.droneStatus[mission.activeDrone] === 'active';
   const droneBtn = canRecover ? 'Kembali ke Launchpad' : 'Drone cadangan';
   if (droneBtn !== lastDroneBtn) $('btn-drone').textContent = lastDroneBtn = droneBtn;
-  const rcText = !remote.pad ? 'Remote belum terhubung' : manual.calibrated ? `${manual.src} siap` : manual.src;
+  const rcText = !remote.pad ? 'Remote belum terhubung' : manual.calibrated ? `${remote.name} siap`
+    : manual.key ? `${remote.name} siap, susunan gamepad standar` : `${remote.name} belum dikalibrasi, masih memakai keyboard`;
   if (rcText !== lastRc) $('rc-status').textContent = lastRc = rcText;
   if (status !== lastStatus) $('hud-pilot-status').textContent = lastStatus = status;
 

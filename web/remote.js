@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Remote USB di browser (Gamepad API) dan jendela kalibrasinya. Hitungan ada di src/control/rcCalibration.js.
 import { STICKS, SWITCHES, CAMERA, CalibrationWizard, applyCalibration, parseCalibration } from '../src/control/rcCalibration.js';
+import { GAMEPAD_DEADBAND, STANDARD_CAL, choosePad, isUsable, padKey } from '../src/control/remoteSelect.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'safmc-remote:';
+const KEY = 'safmc-remote:', CHOICE = 'safmc-remote-pilihan';
 const num = (v) => Math.round(v);
 
 function store(id, cal) {
@@ -12,6 +13,7 @@ function store(id, cal) {
 function recall(id, axisCount) {
   try { return parseCalibration(localStorage.getItem(KEY + id), axisCount); } catch { return null; }
 }
+function recallChoice() { try { return localStorage.getItem(CHOICE); } catch { return null; } }
 /** Nama yang enak dibaca dari id Gamepad API, mis. "OpenTX RM TX16S Joystick (Vendor: 1209 ...)". */
 const shortName = (id) => id.replace(/\s*\((?=.*(?:vendor|standard)).*$/i, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').trim() || 'Remote';
 
@@ -22,7 +24,12 @@ export class Remote {
     this.defaultAngles = cameraAngles;
     this.cals = new Map(); // id -> kalibrasi | null
     this.wizard = null;
+    this.pads = [];
+    this.pad = null;
+    this.chosenKey = null;
+    this.chosenId = recallChoice();
     this.isOpen = false;
+    $('rc-pick').addEventListener('change', (e) => this.choose(e.target.value));
     $('btn-rc').addEventListener('click', () => this.open());
     $('btn-rc-close').addEventListener('click', () => this.close());
     $('btn-rc-next').addEventListener('click', () => this.wizard?.next());
@@ -34,11 +41,33 @@ export class Remote {
     this.marks = [...$('rc-sticks').querySelectorAll('s')];
   }
 
-  /** Remote yang dipakai: yang sudah dikalibrasi lebih dulu, lalu yang punya minimal 4 sumbu. */
+  /** Remote yang dipakai: pilihan pengguna, atau dipilih otomatis (lihat choosePad). */
   findPad() {
-    const pads = [...(navigator.getGamepads?.() ?? [])].filter((g) => g && g.connected !== false && g.axes.length >= 4);
-    return pads.find((g) => this.calOf(g)) ?? pads[0] ?? null;
+    this.pads = [...(navigator.getGamepads?.() ?? [])].filter((g) => g && g.connected !== false);
+    return choosePad(this.pads, {
+      chosenKey: this.chosenKey, chosenId: this.chosenId, currentKey: padKey(this.pad),
+      hold: Boolean(this.wizard?.movedAxes().length), isCalibrated: (g) => Boolean(this.calOf(g)),
+    });
   }
+
+  choose(key) {
+    const pad = this.pads.find((g) => padKey(g) === key);
+    if (!pad) return;
+    this.pad = pad;
+    this.chosenKey = key;
+    this.chosenId = pad.id;
+    try { localStorage.setItem(CHOICE, pad.id); } catch { /* pilihan hanya berlaku sampai halaman ditutup */ }
+    this.padChanged();
+  }
+
+  /** Remote di jendela berganti: tampilkan hasilnya bila sudah dikalibrasi, atau mulai kalibrasi. */
+  padChanged() {
+    this.shown = '';
+    this.kept = undefined;
+    if (this.calOf(this.pad)) { this.wizard = null; this.shownPad = padKey(this.pad); } else this.start();
+  }
+
+  get name() { return this.pad ? shortName(this.pad.id) : null; }
 
   calOf(pad) {
     if (!this.cals.has(pad.id)) this.cals.set(pad.id, recall(pad.id, pad.axes.length));
@@ -47,15 +76,12 @@ export class Remote {
 
   static input(pad) { return { axes: [...pad.axes], buttons: pad.buttons.map((b) => b.pressed || b.value > 0.5) }; }
 
-  /** Baca remote. null = tidak ada. switches null bila belum dikalibrasi. */
+  /** Baca remote. null = tidak ada, atau urutan sumbunya belum diketahui (belum dikalibrasi dan bukan gamepad standar). */
   read() {
     const pad = (this.pad = this.findPad());
     if (!pad) return null;
-    const cal = this.calOf(pad), name = shortName(pad.id);
-    if (cal) return { ...applyCalibration(Remote.input(pad), cal), src: name, calibrated: true };
-    // belum dikalibrasi: tebakan urutan sumbu gamepad umum
-    const us = (a) => 1500 - 500 * a;
-    return { roll: 1500 + 500 * pad.axes[0], pitch: us(pad.axes[1]), throttle: us(pad.axes[2]), yaw: 1500 + 500 * pad.axes[3], switches: null, src: `${name}, belum dikalibrasi`, calibrated: false };
+    const saved = this.calOf(pad), cal = saved ?? (pad.mapping === 'standard' ? STANDARD_CAL : null);
+    return cal && { ...applyCalibration(Remote.input(pad), cal), src: this.name, key: padKey(pad), calibrated: Boolean(saved) };
   }
 
   open() {
@@ -63,9 +89,7 @@ export class Remote {
     this.onOpen?.();
     $('rc-overlay').classList.remove('hidden');
     this.pad = this.findPad();
-    this.wizard = null;
-    if (!(this.pad && this.calOf(this.pad))) this.start();
-    this.shown = '';
+    if (this.pad) this.padChanged(); else this.start();
     this.last = performance.now();
     requestAnimationFrame((t) => this.frame(t));
     $('btn-rc-close').focus();
@@ -77,7 +101,11 @@ export class Remote {
     $('rc-overlay').classList.add('hidden');
   }
 
-  start() { this.wizard = new CalibrationWizard(); this.wizardPad = null; this.shown = ''; }
+  start() {
+    this.wizard = new CalibrationWizard(this.pad?.mapping === 'standard' ? { deadband: GAMEPAD_DEADBAND } : {});
+    this.shownPad = padKey(this.pad);
+    this.shown = '';
+  }
 
   save() {
     const cal = parseCalibration(this.wizard?.result, this.pad?.axes.length);
@@ -115,19 +143,39 @@ export class Remote {
     const pad = (this.pad = this.findPad());
     if (pad) {
       const input = Remote.input(pad);
-      if (this.wizard && this.wizardPad !== pad.id) { this.wizard.restart(); this.wizardPad = pad.id; }
+      if (this.shownPad !== padKey(pad)) this.padChanged();
       this.wizard?.feed(input, dt);
       this.draw(input);
     } else this.draw(null);
     requestAnimationFrame((t) => this.frame(t));
   }
 
+  /** Daftar perangkat, hanya tampil bila ada lebih dari satu. */
+  drawPick() {
+    const sig = this.pads.map((g) => padKey(g) + g.axes.length + Boolean(this.calOf(g))).join('\n');
+    if (sig !== this.pickSig) {
+      this.pickSig = sig;
+      $('rc-pick-row').hidden = this.pads.length < 2;
+      $('rc-pick').replaceChildren(...this.pads.map((g) => {
+        const twin = this.pads.filter((p) => p.id === g.id), o = new Option(shortName(g.id) + (twin.length > 1 ? ` #${twin.indexOf(g) + 1}` : ''), padKey(g));
+        o.disabled = !isUsable(g);
+        o.text += o.disabled ? ` (hanya ${g.axes.length} sumbu)` : this.calOf(g) ? ' (sudah dikalibrasi)' : '';
+        return o;
+      }));
+    }
+    const key = padKey(this.pad) ?? '';
+    if ($('rc-pick').value !== key) $('rc-pick').value = key;
+  }
+
   draw(input) {
+    this.drawPick();
     const w = this.wizard, step = !input ? 'none' : w ? w.step : 'test', cur = w?.current;
     const cal = step === 'done' ? w.result : step === 'test' ? this.calOf(this.pad) : null;
     const [ask, help] = {
-      none: ['Hubungkan remote lewat USB', 'Di TX16S pilih USB Joystick (HID) saat kabel dicolok. Lalu gerakkan stick atau tekan satu tombol supaya browser mengenalinya.'],
-      rest: ['Throttle paling bawah, lepaskan stick lain', 'Titik tengah direkam otomatis. Letakkan semua saklar di posisi mati.'],
+      none: this.pads.length
+        ? ['Perangkat ini tidak cukup sumbunya', `${shortName(this.pads[0].id)} hanya mengirim ${this.pads[0].axes.length} sumbu, padahal perlu 4. Periksa mode USB di remote, atau hubungkan remote lain.`]
+        : ['Hubungkan remote lewat USB', 'Remote RC, dongle simulator, atau gamepad apa saja bisa dipakai asalkan terbaca komputer sebagai joystick. Di remote EdgeTX seperti TX16S pilih USB Joystick (HID). Lalu gerakkan stick atau tekan satu tombol supaya browser mengenalinya.'],
+      rest: ['Throttle paling bawah, lepaskan stick lain', 'Kalau throttle kembali sendiri ke tengah seperti pada gamepad, lepaskan saja semua stick. Titik tengah direkam otomatis. Letakkan semua saklar di posisi mati.'],
       range: ['Putar kedua stick sampai menyentuh semua ujung', `Lakukan dua atau tiga putaran penuh, lalu tekan Lanjut. Terekam ${Math.min(4, w?.movedAxes().length ?? 0)} dari 4 arah.`],
       sticks: [`${cur?.ask}`, 'Tahan sebentar sampai pindah ke langkah berikutnya, lalu kembalikan. Urutan stick bebas, jadi Mode 1 sampai 4 bisa dipakai.'],
       switches: [`${cur?.ask}`, 'Saklar atau tombol mana saja. Tekan Lewati kalau mau tetap memakai keyboard.'],
@@ -141,7 +189,7 @@ export class Remote {
     const total = 3 + STICKS.length + SWITCHES.length;
     const done = { none: 0, rest: 0, range: 1, sticks: 2 + (w?.index ?? 0), switches: 2 + STICKS.length + (w?.index ?? 0), camera: total - 1, done: total, test: total }[step];
     $('rc-bar').style.width = `${((done + (['done', 'test', 'none'].includes(step) ? 0 : w.progress * 0.95)) / total) * 100}%`;
-    $('rc-name').textContent = input ? shortName(this.pad.id) : 'Belum ada remote';
+    $('rc-name').textContent = this.name ?? 'Belum ada remote';
     $('btn-rc-next').hidden = !['range', 'switches', 'camera'].includes(step);
     $('btn-rc-next').textContent = step === 'range' ? 'Lanjut' : 'Lewati';
     $('btn-rc-next').disabled = !w?.canNext;

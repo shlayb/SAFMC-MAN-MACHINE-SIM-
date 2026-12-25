@@ -13,4 +13,5 @@
 - [x] 5.7 Mesin penarik bola foam dan kubus, antar satu per counter, misi penuh 48/48 oleh Pilot Virtual (sesi 023). Belum: CAD rail dan carrier, massa, gesekan, dan titik jatuh hasil ukur
 - [x] 5.8 Kalibrasi remote TX16S, servo kamera, laser corong, kontak badan drone (bisa terguling), pengaitan ulang, oval segaris hook (sesi 027-031). Belum: uji ukur gesekan dan kekakuan kontak
 - [x] 5.9 Fisika drone dipercepat dan cocok dengan 5 kasus uji NASA (sesi 032-033). Belum: gaya dorong, drag, dan baterai drone asli
+- [x] 5.10 Bermacam jenis remote: pilih perangkat, gamepad standar tanpa kalibrasi, throttle berpegas (sesi 034). Belum: uji perangkat asli selain TX16S
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

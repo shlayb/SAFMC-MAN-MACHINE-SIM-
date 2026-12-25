@@ -18,6 +18,7 @@
   - `npm test`: 63 tes lulus.
 - Web (sesi 024): `web/index.html` simulator dan `web/mesin.html` halaman mesin penarik pantry, gaya yang sama di `web/style.css`. Motor dan prop memakai CAD pemilik (`web/models/motor-prop.json`, sesi 025).
 - Remote (sesi 027): jendela Kalibrasi remote di panel web, termasuk saklar 3 posisi servo kamera FPV. Sudah dipakai pemilik dengan TX16S MK3.
+- Remote lain (sesi 034): bisa pilih satu dari beberapa remote yang terhubung, gamepad standar langsung jalan, remote lain wajib dikalibrasi dulu (`src/control/remoteSelect.js`). Baru diuji dengan remote tiruan. `npm test`: 92 tes lulus.
 - Fisika drone cocok dengan 5 kasus uji NASA (`tests/nasa.test.js`, sesi 033). Motor, prop, dan drag belum divalidasi.
 - `src/physics/drone.js` dirapikan, rumus sama (sesi 032). Skor satu seed peka pembulatan; bandingkan strategi dengan puluhan misi.
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.

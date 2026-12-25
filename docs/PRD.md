@@ -62,7 +62,7 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 ### 5.2 Kontrol
 | ID | Kebutuhan | Prioritas |
 |---|---|---|
-| C-01 | TX16S via USB joystick (Gamepad API), kalibrasi dan mapping | P0 |
+| C-01 | TX16S dan remote lain via USB joystick (Gamepad API), pilih perangkat, kalibrasi dan mapping | P0 |
 | C-02 | Mode Acro, Angle, Horizon meniru INAV; rates, expo, PID bisa diatur | P0 |
 | C-03 | Arm/disarm dan kill switch yang langsung mematikan motor | P0 |
 | C-04 | Keyboard sebagai cadangan | P1 |
