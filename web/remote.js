@@ -167,6 +167,18 @@ export class Remote {
     if ($('rc-pick').value !== key) $('rc-pick').value = key;
   }
 
+  /** Semua yang dikirim browser: jumlah sumbu dan tombol, plus lampu tiap tombol selama kalibrasi. Kanal saklar sering terbaca sebagai tombol. */
+  drawChannels(input, step) {
+    const n = input?.buttons.length ?? 0, lamps = input && !['test', 'done'].includes(step) ? n : 0;
+    $('rc-ch').hidden = !input;
+    if (!input) return;
+    const text = `Browser membaca ${input.axes.length} sumbu dan ${n} tombol.${lamps ? ' Kanal yang tidak ada di daftar sumbu bisa jadi terbaca sebagai tombol; pindahkan saklarnya dan lihat nomor yang berubah.' : ''}`;
+    if ($('rc-count').textContent !== text) $('rc-count').textContent = text;
+    const box = $('rc-btns');
+    if (box.children.length !== lamps) box.replaceChildren(...Array.from({ length: lamps }, (_, i) => Object.assign(document.createElement('span'), { textContent: i + 1 })));
+    for (let i = 0; i < lamps; i++) box.children[i].classList.toggle('on', input.buttons[i]);
+  }
+
   draw(input) {
     this.drawPick();
     const w = this.wizard, step = !input ? 'none' : w ? w.step : 'test', cur = w?.current;
@@ -179,10 +191,11 @@ export class Remote {
       range: ['Putar kedua stick sampai menyentuh semua ujung', `Lakukan dua atau tiga putaran penuh, lalu tekan Lanjut. Terekam ${Math.min(4, w?.movedAxes().length ?? 0)} dari 4 arah.`],
       sticks: [`${cur?.ask}`, 'Tahan sebentar sampai pindah ke langkah berikutnya, lalu kembalikan. Urutan stick bebas, jadi Mode 1 sampai 4 bisa dipakai.'],
       switches: [`${cur?.ask}`, 'Saklar atau tombol mana saja. Tekan Lewati kalau mau tetap memakai keyboard.'],
-      camera: [CAMERA.ask, `Tahan sebentar di tiap posisi. Terekam ${w?.positions ?? 0} dari 3. Tekan Lewati kalau tidak memakai servo kamera.`],
+      camera: [CAMERA.ask, `Tahan sebentar di tiap posisi. Terekam ${w?.positions ?? 0} dari 3. Kalau tidak pernah sampai 3, pindahkan saklar ini ke kanal yang terbaca sebagai sumbu. Tekan Lewati kalau tidak memakai servo kamera.`],
       done: ['Coba gerakkan stick dan saklar', 'Kalau ada arah yang terbalik, tekan Balik. Isi sudut kamera tiap posisi, plus untuk mendongak dan minus untuk menunduk. Lalu tekan Simpan.'],
       test: ['Remote siap dipakai', this.kept === false ? 'Browser menolak menyimpan, jadi kalibrasi hilang saat halaman ditutup.' : 'Kalibrasi tersimpan di browser ini. Pilih Manual di panel untuk terbang.'],
     }[step];
+    this.drawChannels(input, step);
     $('rc-ask').textContent = ask;
     $('rc-help').textContent = help;
     $('rc-warn').textContent = w?.warning ?? '';
