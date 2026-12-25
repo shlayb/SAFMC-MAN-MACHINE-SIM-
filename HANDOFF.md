@@ -28,6 +28,7 @@
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
 - Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
+- Main bareng (sesi 039): bagian koneksi selesai di `src/net` dan belum dipakai halaman web mana pun; menunggu perubahan UI dari agent lain masuk ke `main`. Cara memakainya ada di log 039. `npm test`: 132 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -39,8 +40,10 @@
 - Kode: JS ESM tanpa dependensi, Node 22+, uji dengan `node:test`. State fisika berupa array datar (`IDX` di `drone.js`).
 - Pilot virtual (G-9, M5.5): output stick PWM ke `FlightController`, mulai mode Angle, Acro menyusul.
 - Lisensi GPL-3.0 (`GPL-3.0-only`).
+- Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
+- Main bareng tahap 2 (setelah UI baru masuk `main`): layar room, dua arena, skor berdua; lihat log 039.
 0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
 1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
 2. M6: runner simulasi batch multi-seed (evaluasi G-1..G-5 otomatis dengan Pilot Virtual), layar perbandingan konfigurasi/baterai (K-04), ekspor CSV (K-03), impor `diff all` INAV, Pilot Virtual mode Acro.

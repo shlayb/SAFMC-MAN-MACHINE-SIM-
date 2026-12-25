@@ -10,4 +10,8 @@ Kode simulator.
 - `control/gyroFilter.js`: rantai filter gyro INAV
 - `control/rcCalibration.js`: kalibrasi remote USB dan saklar 3 posisi kamera (tanpa DOM; tampilannya di `web/remote.js`)
 - `control/remoteSelect.js`: memilih satu dari beberapa remote, dan susunan gamepad standar
+- `net/` main bareng 2 pemain; hanya `peer.js` yang membutuhkan browser
+  - `room.js` alur room: gabung, siap, hitung mundur, ronde, putus-sambung; `peer.js` sambungan PeerJS (`hostRoom`, `joinRoom`)
+  - `code.js` kode dan link room; `matchSettings.js` setelan yang ikut pembuat room
+  - `snapshot.js` potret arena untuk teman (`SnapshotEncoder`, `RemoteView`, `applyView`); `result.js` pemenang
 - Uji: `../tests/`, `npm test`. `tests/fixture.js` berisi nilai SINTETIS, bukan spesifikasi drone.

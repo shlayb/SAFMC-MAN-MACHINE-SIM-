@@ -22,7 +22,7 @@ Tim perlu berlatih dan membandingkan konfigurasi drone untuk SAFMC 2027 kategori
 - Simulasi mekanisme payload secara fisik (kecuali mesin penarik dan hook, atas permintaan pemilik 2026-12-23, sesi 022-023).
 - SITL firmware asli (INAV).
 - Tuning PID/rates INAV untuk drone asli.
-- Otonomi, multiplayer, aerodinamika CFD.
+- Otonomi, aerodinamika CFD. Main bareng 2 pemain masuk cakupan sejak 2026-12-25 [Keputusan], lihat 5.8.
 - Bukti flightworthiness untuk video lomba. **[Aturan]** simulasi tidak boleh dipakai untuk itu.
 
 ## 3. Pengguna dan skenario
@@ -118,6 +118,15 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 - K-03 (P1): log terbang ekspor CSV.
 - K-04 (P1): layar perbandingan konfigurasi.
 - K-05 (P2): replay.
+
+### 5.8 Main bareng (babak knockout, 2 pemain) [Keputusan 2026-12-25]
+- R-01: satu room untuk 2 pemain, masuk dengan kode 6 karakter atau link, tanpa akun dan tanpa backend sendiri.
+- R-02: dua arena bersebelahan, pembuat room di kiri dan tamu di kanan; drone, payload, dan mesin sendiri-sendiri **[Aturan 3.3.6.8]**. Susunan kiri-kanan adalah asumsi; booklet hanya menyebut dipisah jaring.
+- R-03: mulai serentak, pesanan dan setelan pertandingan mengikuti pembuat room dan terkunci selama ronde.
+- R-04: ronde selesai saat salah satu memenuhi semua serving counter atau 15 menit habis **[Aturan 3.3.2]**; bila semua drone satu pemain hilang, lawannya tetap lanjut **[Aturan 3.3.6.7]**.
+- R-05: skor tertinggi menang; bila seri, waktu poin terakhir yang paling singkat **[Aturan 3.4]**. Diskualifikasi = kalah (asumsi).
+- R-06: sambungan putus tidak menghentikan ronde; game mencoba tersambung lagi.
+- Di luar cakupan: akun, papan skor tersimpan, pencegah curang, lebih dari 2 pemain.
 
 ## 6. Spesifikasi fisika [Usulan]
 ### 6.1 Konvensi
