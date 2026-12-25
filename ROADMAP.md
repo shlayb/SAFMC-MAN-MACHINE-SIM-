@@ -18,5 +18,5 @@
 - [x] 5.12 Fisika P1 sampai P3 setelah dibandingkan dengan POLOT: motor listrik dari uji pabrikan, drag, ground effect, propwash, baterai habis, noise sensor + filter INAV, benturan dinding (sesi 037). Belum: timbang drone dan prop, cocokkan drag dan getaran dengan log blackbox
 - [x] 5.13 Payload mesin penarik tertahan tembok dan batas lapangan (sesi 038). Belum: ukur pantulan dan gesekan terhadap tembok, corong drone di puncak tembok
 - [x] 5.14 Tampilan simulator gaya goggles: OSD di atas 3D sepenuh layar, panel dari tombol melayang (sesi 039). Belum: samakan halaman mesin penarik
-- [ ] 5.15 Main bareng 2 pemain (babak knockout). Selesai: kode room, sambungan antar browser, mulai serentak, potret arena, pemenang (`src/net`, sesi 040). Belum: layar Buat/Gabung room, dua arena kiri-kanan, skor berdua, uji dua laptop di jaringan berbeda
+- [x] 5.15 Main bareng 2 pemain (babak knockout): kode room atau link, dua arena kiri-kanan, mulai serentak, skor berdua, hasil, main lagi (`src/net`, `web/room.js`, `web/friend3d.js`, sesi 040-041). Belum: uji dua laptop di jaringan berbeda, kelancaran di komputer pemain, kontrol sentuh HP
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

@@ -65,3 +65,15 @@ export function decide(finals, durationMs) {
   if (a.last !== b.last) return res(a.last < b.last ? 0 : 1, 'time');
   return res(null, 'draw');
 }
+
+/** Kalimat sebab menang atau kalah. names: [kiri, kanan]. */
+export function outcomeText(o, names, me) {
+  const w = o.winner, lose = 1 - w;
+  switch (o.reason) {
+    case 'left': return `${names[1 - me]} keluar dari room.`;
+    case 'dq': return `${names[lose]} didiskualifikasi karena tiga kali lewat di atas dinding.`;
+    case 'score': return `Selisih ${Math.abs(o.score[0] - o.score[1])} poin.`;
+    case 'time': return `Skor sama. ${names[w]} mencetak poin terakhirnya ${((o.last[lose] - o.last[w]) / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} detik lebih cepat.`;
+    default: return 'Skor dan waktu poin terakhirnya sama.';
+  }
+}

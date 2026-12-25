@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Room, COUNTDOWN_MS, PROTOCOL } from '../src/net/room.js';
 import { CODE_LEN, makeRoomCode, parseRoomCode, roomLink } from '../src/net/code.js';
 import { applyMatchSettings, cleanName, pickMatchSettings } from '../src/net/matchSettings.js';
-import { decide } from '../src/net/result.js';
+import { decide, outcomeText } from '../src/net/result.js';
 
 /** Waktu dan jaringan tiruan: pesan sampai berurutan setelah delay ms, lewat JSON seperti aslinya. */
 class World {
@@ -245,6 +245,18 @@ test('teman memuat ulang halaman: ronde batal dan kembali ke lobby', () => {
   assert.equal(again.phase, 'playing');
 });
 
+test('sambungan yang baru terbuka tidak dianggap mati sebelum pesan pertama datang', () => {
+  const w = new World(400), host = w.room({ role: 'host', name: 'Ayu', token: 'h' }, 0), guest = w.room({ role: 'guest', name: 'Budi', token: 'g' }, 777_000);
+  assert.equal(guest.silentMs, 0);
+  w.connect(guest, host);
+  w.run(300);
+  assert.equal(guest.phase, 'connecting');
+  assert.ok(guest.silentMs <= 300, `diam ${guest.silentMs} ms`);
+  w.run(900);
+  assert.equal(guest.phase, 'lobby');
+  assert.ok(host.silentMs < 1500 && guest.silentMs < 1500);
+});
+
 test('diam lebih dari 5 detik ditandai terputus, lalu pulih sendiri', () => {
   const { host, guest, wire, step } = playing();
   wire.mute(true);
@@ -297,4 +309,13 @@ test('penentuan pemenang [booklet 3.3.2, 3.4]', () => {
   assert.deepEqual(win({ rows: [[1000, 9]], dq: 2000 }, { rows: [[900, 2]] }), [1, 'dq']);
   assert.deepEqual(win({ rows: [[1000, 9]], dq: 2000 }, { rows: [[900, 2]], completed: 900 }), [1, 'score']);
   assert.deepEqual(win({ rows: [[1000, 9]], dq: 2000 }, { rows: [[900, 2]], dq: 100 }), [0, 'score']);
+});
+
+test('kalimat hasil menyebut orang yang benar', () => {
+  const o = { winner: 1, score: [3, 5], last: [9000, 7500], dq: [false, false] }, n = ['Ayu', 'Budi'];
+  assert.equal(outcomeText({ ...o, reason: 'score' }, n, 0), 'Selisih 2 poin.');
+  assert.equal(outcomeText({ ...o, reason: 'time' }, n, 0), 'Skor sama. Budi mencetak poin terakhirnya 1,5 detik lebih cepat.');
+  assert.match(outcomeText({ ...o, reason: 'dq' }, n, 1), /^Ayu didiskualifikasi/);
+  assert.equal(outcomeText({ ...o, reason: 'left' }, n, 1), 'Ayu keluar dari room.');
+  assert.match(outcomeText({ ...o, winner: null, reason: 'draw' }, n, 0), /sama/);
 });

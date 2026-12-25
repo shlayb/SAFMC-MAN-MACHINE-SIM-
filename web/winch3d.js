@@ -20,8 +20,19 @@ const PART = {
   xt60: mat(0xe3b62f), wire: mat(0xc22f2f), wire2: mat(0x1b1c1f), batt: mat(0xdcdad0), xmount: mat(0xc9ccd1), guard: mat(0x2f8a57), bal: mat(0x1b1c1f),
 };
 
+// Arena teman memakai model yang sama: berkas dan geometri cukup dibuat sekali.
+const files = new Map(), geometries = new WeakMap();
+const loadJson = (url) => {
+  if (!files.has(url)) files.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.json(); }));
+  return files.get(url);
+};
+const once = (make) => (src, ...rest) => {
+  if (!geometries.has(src)) geometries.set(src, make(src, ...rest));
+  return geometries.get(src);
+};
+
 /** Muka CAD (poligon dengan lubang, atau segitiga t) -> geometri tanpa indeks. k = garis saja, dilewati. */
-function facesToGeometry(faces) {
+const facesToGeometry = once((faces) => {
   const pos = [];
   const n = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), t = new THREE.Vector3();
   for (const F of faces) {
@@ -50,17 +61,17 @@ function facesToGeometry(faces) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
-}
+});
 
 /** Bagian motor-prop.json (0,01 mm, berindeks) -> geometri. halus: normal dirata-rata, untuk bilah prop. */
-function partGeometry({ p, i }, smooth = false) {
+const partGeometry = once(({ p, i }, smooth = false) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v) => v / 100), 3));
   g.setIndex(i);
   const o = smooth ? g : g.toNonIndexed();
   o.computeVertexNormals();
   return o;
-}
+});
 // Dudukan motor pada frame drone (mm): poros di (+-92, +-77), muka atas lengan z = 6, pola baut miring 5 derajat
 const MOTOR = { x: 92, y: 77, armTop: 6, foot: 6.02, propSeat: 12.2, propR: 65.1 };
 
@@ -394,8 +405,7 @@ export class WinchVisuals {
 
   /** Muat bentuk CAD; simulasi tetap jalan bila gagal (hanya bentuk pengganti yang tampil). */
   async loadModels(base = './models/') {
-    const get = (f) => fetch(base + f).then((r) => { if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`); return r.json(); });
-    const [a, r, mp] = await Promise.all([get('arena-v3.json'), get('rakit-v3.json'), get('motor-prop.json')]);
+    const [a, r, mp] = await Promise.all(['arena-v3.json', 'rakit-v3.json', 'motor-prop.json'].map((f) => loadJson(base + f)));
     const origin = this.cfg.flying_unit.parked_height_mm.value;
     this.cad = [facesToGeometry(a.base), facesToGeometry(a.top), facesToGeometry(a.sled)];
     for (const m of this.machines) m.addCad(...this.cad);

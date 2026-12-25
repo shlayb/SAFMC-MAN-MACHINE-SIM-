@@ -22,6 +22,7 @@ export class Pops {
     const before = this.open && $(this.open), hadFocus = before?.contains(document.activeElement);
     const tile = this.tiles.find((t) => t.dataset.pop === this.open);
     this.open = id;
+    this.onChange?.();
     for (const p of this.panels) p.classList.toggle('open', p.id === id);
     for (const t of this.tiles) t.setAttribute('aria-expanded', t.dataset.pop === id);
     if (!id && hadFocus) tile?.focus();

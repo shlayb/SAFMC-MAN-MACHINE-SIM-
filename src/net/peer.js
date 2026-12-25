@@ -84,7 +84,7 @@ function playerToken() {
 function keepAlive(room, peer, idle) {
   const beat = setInterval(() => {
     room.tick();
-    if (room.link && room.clock() - room.lastRecv > DEAD_MS) room.link.kill();
+    if (room.silentMs > DEAD_MS) room.link.kill();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
     idle?.();
   }, BEAT_MS);
@@ -136,7 +136,7 @@ export async function joinRoom({ code: text, options, ...opts }) {
     peer.on('error', (e) => { failed(); if (['peer-unavailable', 'browser-incompatible'].includes(e.type)) fail(errorOf(e)); });
     room.on('change', () => { if (!joined && room.phase === 'lobby') { joined = true; clearTimeout(timer); resolve({ room, code }); } });
     room.on('closed', () => fail(new RoomError(room.closedReason)));
-    keepAlive(room, peer, () => { if (joined && !room.link && !peer.disconnected && room.closedReason === null && room.clock() > dialAt) dial(); });
+    keepAlive(room, peer, () => { if (!room.link && !peer.disconnected && room.closedReason === null && room.clock() > dialAt) dial(); });
     dial();
   });
 }

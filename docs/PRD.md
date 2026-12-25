@@ -126,6 +126,7 @@ Prioritas: P0 wajib untuk MVP, P1 penting, P2 opsional.
 - R-04: ronde selesai saat salah satu memenuhi semua serving counter atau 15 menit habis **[Aturan 3.3.2]**; bila semua drone satu pemain hilang, lawannya tetap lanjut **[Aturan 3.3.6.7]**.
 - R-05: skor tertinggi menang; bila seri, waktu poin terakhir yang paling singkat **[Aturan 3.4]**. Diskualifikasi = kalah (asumsi).
 - R-06: sambungan putus tidak menghentikan ronde; game mencoba tersambung lagi.
+- R-07: selama di room Pilot Virtual, jeda, ulang, dan kecepatan 2x/4x terkunci; jarak antar lapangan 1 m dan jaring 4 m hanya tampilan (estimasi).
 - Di luar cakupan: akun, papan skor tersimpan, pencegah curang, lebih dari 2 pemain.
 
 ## 6. Spesifikasi fisika [Usulan]

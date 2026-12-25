@@ -10,7 +10,7 @@ const html = read('index.html'), ids = [...html.matchAll(/\bid="([^"]+)"/g)].map
 test('id di index.html unik, dan semua id yang dipakai kode ada', () => {
   assert.equal(new Set(ids).size, ids.length);
   const made = /^s-/; // kontrol Pengaturan dibuat ui.js
-  for (const f of ['main.js', 'hud.js', 'remote.js']) {
+  for (const f of ['main.js', 'hud.js', 'remote.js', 'room.js']) {
     for (const [, id] of read(f).matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(made.test(id) || ids.includes(id), `${f}: #${id} tidak ada`);
   }
 });

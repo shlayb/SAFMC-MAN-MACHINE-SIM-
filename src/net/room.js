@@ -90,6 +90,7 @@ export class Room {
     if (this.role === 'guest') {
       const old = this.link;
       this.link = link;
+      this.lastRecv = this.clock(); // sambungan baru belum mengirim apa-apa, bukan berarti mati
       if (old && old !== link) old.close();
       this.send({ type: 'hello', v: PROTOCOL, name: this.players[this.me].name, token: this.token, round: inRound(this.phase) || this.phase === 'ended' ? this.round : 0 });
     }
@@ -231,6 +232,9 @@ export class Room {
     for (const p of this.players) p.ready = false;
     this.phase = 'countdown';
   }
+
+  /** Lama tidak ada kabar dari teman (ms); 0 bila tidak ada sambungan. */
+  get silentMs() { return this.link ? this.clock() - this.lastRecv : 0; }
 
   /**
    * Panggil tiap frame. view: { mission, x, armed } selama ronde berjalan; boleh kosong (memakai yang terakhir),

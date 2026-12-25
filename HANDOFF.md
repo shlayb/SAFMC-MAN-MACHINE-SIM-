@@ -29,7 +29,7 @@
 - Payload yang tertinggal atau lepas di zona pickup bisa dikait lagi; layar menampilkan arah hidung ke rail (sesi 030). Oval beanbag sudah digeser 6 mm supaya segaris hook (sesi 031); CAD carrier asli belum.
 - Kontak badan drone memakai gaya (`src/physics/unitContact.js`, sesi 029): meleset saat parkir bisa membuat drone terguling.
 - Laser merah di tengah X mount (sesi 028), hanya tampilan.
-- Main bareng (sesi 040): bagian koneksi selesai di `src/net` dan belum dipakai halaman web mana pun. Cara memakainya ada di log 040. `npm test`: 135 tes lulus.
+- Main bareng (sesi 040-041): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. `npm test`: 137 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -44,7 +44,7 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
-- Main bareng tahap 2: layar room, dua arena, skor berdua dengan gaya goggles; lihat log 040.
+- Main bareng: pemilik mencoba dengan teman di dua laptop dan dua jaringan; laporkan jeda jaringan (panel Room) dan kelancaran gambar.
 0. Mesin penarik: tanya panitia soal izin alat di pickup zone; timbang unit terbang; ukur gesekan hook; konfirmasi arah hidung CAD (`cad_forward_deg`); geser pengait oval ~3 derajat (lihat log 022). Uji jatuh carrier bola/kubus untuk mengisi `landing_offset_mm`, lalu CAD sepatu rail dan carrier (log 023).
 1. Pemilik uji demo (`node serve.js` -> `http://localhost:8080/web/index.html`): coba Pilot Virtual (`P`, kamera atas `C`, speed `4`) dan uji TX16S (konfirmasi urutan axis & tombol SA/SB).
 2. M6: runner simulasi batch multi-seed (evaluasi G-1..G-5 otomatis dengan Pilot Virtual), layar perbandingan konfigurasi/baterai (K-04), ekspor CSV (K-03), impor `diff all` INAV, Pilot Virtual mode Acro.

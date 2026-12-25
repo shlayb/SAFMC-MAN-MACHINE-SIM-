@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./style.css">
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
 </head>
-<body data-state="start">
+<body data-state="start" data-room="">
 
 <!-- Ikon: garis 1,75 pada kotak 24 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -20,6 +20,7 @@
   <symbol id="i-atur" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></symbol>
   <symbol id="i-strategi" viewBox="0 0 24 24"><path d="M5 20v-6m7 6V4m7 16V10"/></symbol>
   <symbol id="i-bantuan" viewBox="0 0 24 24"><path d="M8.2 8.6A3.9 3.9 0 0 1 12 5.2c2.2 0 3.9 1.5 3.9 3.5 0 3-3.9 3.1-3.9 6"/><path d="M12 18.7v.1" stroke-width="2.6"/></symbol>
+  <symbol id="i-room" viewBox="0 0 24 24"><circle cx="8" cy="8.2" r="3.2"/><circle cx="16.8" cy="9.4" r="2.5"/><path d="M2.5 19.5c0-3.4 2.3-5.4 5.5-5.4s5.5 2 5.5 5.4M15.6 14.6c3.3-.5 5.9 1.4 5.9 4.4"/></symbol>
   <symbol id="i-jeda" viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13" stroke-width="2.6"/></symbol>
   <symbol id="i-main" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></symbol>
   <symbol id="i-penuh" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
@@ -44,11 +45,18 @@
   <div><dd id="hud-orders">0/6</dd><dt>Pesanan</dt></div>
 </dl>
 <div id="center-top">
-  <p id="clock" class="osd"><b id="hud-time">00:00</b> <span id="hud-limit">/ 15:00</span></p>
+  <div id="top-row">
+    <p id="clock" class="osd"><b id="hud-time">00:00</b> <span id="hud-limit">/ 15:00</span></p>
+    <div id="versus" class="osd" hidden>
+      <div id="vs-0" class="vs"><b></b><strong>0</strong><span></span></div>
+      <div id="vs-1" class="vs"><b></b><strong>0</strong><span></span></div>
+    </div>
+  </div>
   <p id="hud-pilot-status" aria-live="polite">Memuat model 3D…</p>
   <button id="btn-cta" class="main" hidden></button>
   <ul id="toasts" aria-hidden="true"></ul>
 </div>
+<p id="count" class="osd" aria-live="assertive" hidden></p>
 <div id="sys">
   <button id="btn-speed" class="ico" title="Kecepatan simulasi (1/2/4)">1x</button>
   <button id="btn-full" class="ico" title="Layar penuh" aria-label="Layar penuh"><svg><use href="#i-penuh"/></svg></button>
@@ -60,6 +68,7 @@
   <button class="tile" data-pop="pop-misi"><svg><use href="#i-misi"/></svg>Misi</button>
   <button class="tile" data-pop="pop-drone"><svg><use href="#i-drone"/></svg>Drone</button>
   <button class="tile" data-pop="pop-kendali"><svg><use href="#i-kendali"/></svg>Kendali</button>
+  <button class="tile" data-pop="pop-room"><svg><use href="#i-room"/></svg>Room</button>
 </div>
 <div class="pops left">
   <section class="pop" id="pop-misi" aria-label="Misi">
@@ -119,6 +128,17 @@
       <button id="btn-link" title="Simulasi putus sinyal (L)">Putus sinyal</button>
     </div>
   </section>
+
+  <section class="pop" id="pop-room" aria-label="Room">
+    <header><h2>Room</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
+    <dl class="rows">
+      <dt>Kode</dt><dd id="pop-room-code"></dd>
+      <dt>Jam misi teman</dt><dd id="pop-room-time">00:00</dd>
+      <dt>Jeda jaringan</dt><dd id="pop-room-ping"></dd>
+    </dl>
+    <p class="soft">Selama ronde, waktu tidak bisa dijeda. Keluar sekarang berarti kalah.</p>
+    <button id="btn-room-quit">Keluar room</button>
+  </section>
 </div>
 
 <!-- Tombol melayang kanan dan panelnya -->
@@ -132,7 +152,7 @@
   <section class="pop" id="pop-kamera" aria-label="Kamera">
     <header><h2>Kamera</h2><button class="x" data-close aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></header>
     <div id="seg-cam" class="grid2" role="group" aria-label="Kamera" title="Kamera (C)">
-      <button data-cam="0">FPV</button><button data-cam="1">Ikuti drone</button><button data-cam="2">Atas</button><button data-cam="3">Pantry</button><button data-cam="4">Es krim</button><button data-cam="5">Oven</button>
+      <button data-cam="0">FPV</button><button data-cam="1">Ikuti drone</button><button data-cam="2">Atas</button><button data-cam="3">Pantry</button><button data-cam="4">Es krim</button><button data-cam="5">Oven</button><button data-cam="6" id="btn-cam-friend">Drone teman</button>
     </div>
     <p class="soft">Seret untuk memutar dan gulir untuk mendekat, kecuali pada FPV.</p>
   </section>
@@ -202,9 +222,42 @@
   <div class="row">
     <button id="btn-play" class="main" title="Mulai atau lanjut (Esc)">Mulai misi</button>
     <button id="btn-reset" title="Ulang dari awal (R)">Ulang</button>
+    <button id="btn-room">Main bareng</button>
   </div>
 </section>
 </main>
+
+<!-- Main bareng -->
+<div id="room-overlay" class="overlay hidden">
+  <div class="modal" id="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title">
+    <div class="head"><h2 id="room-title">Main bareng</h2><button id="btn-room-close" class="x" aria-label="Tutup"><svg><use href="#i-tutup"/></svg></button></div>
+    <form id="room-menu" autocomplete="off">
+      <p class="soft">Adu skor berdua, masing-masing di arenanya sendiri. Mulai bersamaan, skor tertinggi menang.</p>
+      <label>Nama kamu<input type="text" id="room-name" maxlength="16"></label>
+      <button type="button" id="btn-room-host" class="main">Buat room</button>
+      <label>Punya kode dari teman?<span class="join"><input type="text" id="room-code" placeholder="Kode 6 karakter" autocapitalize="characters" spellcheck="false"><button id="btn-room-join">Gabung</button></span></label>
+    </form>
+    <p id="room-error" class="bad" role="alert"></p>
+    <div id="room-busy"><p id="room-busy-text" role="status"></p><button id="btn-room-cancel">Batal</button></div>
+    <div id="room-lobby">
+      <div id="room-invite"><b id="room-code-show"></b><button id="btn-room-copy">Salin link</button></div>
+      <div id="room-cards">
+        <div id="room-card-0"><span>Arena kiri</span><b></b><em></em></div>
+        <div id="room-card-1"><span>Arena kanan</span><b></b><em></em></div>
+      </div>
+      <p id="room-note" class="soft" aria-live="polite"></p>
+      <button id="btn-room-ready" class="main">Siap</button>
+      <div class="two"><button id="btn-room-settings">Pengaturan</button><button id="btn-room-rc">Kalibrasi remote</button></div>
+    </div>
+    <div id="room-done">
+      <p id="room-why"></p>
+      <table id="room-table"></table>
+      <button id="btn-room-again" class="main">Main lagi</button>
+      <p id="room-wait" class="soft" aria-live="polite"></p>
+    </div>
+    <button id="btn-room-leave">Keluar room</button>
+  </div>
+</div>
 
 <!-- Kalibrasi remote -->
 <div id="rc-overlay" class="overlay hidden">

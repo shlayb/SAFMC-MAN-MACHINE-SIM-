@@ -17,6 +17,7 @@ import { WinchVisuals } from './winch3d.js';
 import { Remote } from './remote.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 import { Pops, Toasts, drawOrders, drawReticle } from './hud.js';
+import { RoomUI } from './room.js';
 
 const [arena, baseControl, missionCfg, winchCfg, droneCfg] = await Promise.all([
   fetch('../data/arena.json').then((r) => r.json()),
@@ -60,6 +61,7 @@ new ResizeObserver(() => {
 }).observe(view);
 
 const pops = new Pops(), toasts = new Toasts($('toasts'));
+let room = null; // RoomUI, dibuat setelah semua siap
 
 // Kamera selain FPV mengitari satu titik: seret untuk memutar, roda untuk mendekat.
 const deg = Math.PI / 180;
@@ -69,6 +71,7 @@ const ORBIT = {
   3: { az: 32, el: 34, dist: 2.7 },   // pantry
   4: { az: 32, el: 34, dist: 2.7 },   // ice cream maker
   5: { az: 32, el: 36, dist: 3.3 },   // oven
+  6: { az: 0, el: 24, dist: 2.6 },    // drone teman, hanya di room
 };
 let drag = null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -164,6 +167,20 @@ function resetDroneAtLaunchpad() {
   sticks = { roll: 1500, pitch: 1500, yaw: 1500, throttle: 1000, src: 'keyboard' };
 }
 
+function makeMission(s) {
+  return new MissionEngine(arena, missionCfg, {
+    capacity: s.capacity,
+    tPickupS: s.tPickupS,
+    tDropS: s.tDropS,
+    onePerAction: s.onePerAction,
+    cleanInsideMargin: s.cleanInsideMargin,
+    orders: createServingOrders({ preset: s.orderPreset, seed: s.orderSeed }),
+    mountBodyM: [s.mountXcm / 100, s.mountYcm / 100, s.mountZcm / 100],
+    worldOpts: { wallHeightM: s.wallHeightM },
+    winch: activeWinch(s),
+  });
+}
+
 function applySettingsAndReset(newSettings) {
   settings = { ...newSettings };
   Object.assign(draft, settings); // objek yang sama dengan yang dipegang panel Settings, agar bisa diterapkan berulang
@@ -173,17 +190,7 @@ function applySettingsAndReset(newSettings) {
   cfg = buildActivePhysics(settings);
   const hoverSol = hoverSolution(cfg, 1.0);
 
-  mission = new MissionEngine(arena, missionCfg, {
-    capacity: settings.capacity,
-    tPickupS: settings.tPickupS,
-    tDropS: settings.tDropS,
-    onePerAction: settings.onePerAction,
-    cleanInsideMargin: settings.cleanInsideMargin,
-    orders: createServingOrders({ preset: settings.orderPreset, seed: settings.orderSeed }),
-    mountBodyM: [settings.mountXcm / 100, settings.mountYcm / 100, settings.mountZcm / 100],
-    worldOpts: { wallHeightM: settings.wallHeightM },
-    winch: activeWinch(settings),
-  });
+  mission = makeMission(settings);
   for (const o of plainDroneParts) o.visible = !settings.useWinch;
   winchVisuals.attach(mission.winch);
   visuals.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;
@@ -239,7 +246,9 @@ function syncButtons() {
   $('btn-link').setAttribute('aria-pressed', linkLoss);
 }
 
+/** Mulai, jeda, atau lanjut. Di dalam room hanya room yang mengaturnya. */
 function setPlaying(v) {
+  if (room?.active) return;
   playing = v;
   if (playing && !hasStartedOnce) {
     hasStartedOnce = true;
@@ -255,6 +264,7 @@ function setCamera(i) {
 }
 
 function setAutopilot(v) {
+  if (room?.active) return; // main bareng selalu manual
   autopilot = v;
   if (v) { killSw = false; linkLoss = false; }
   syncButtons();
@@ -274,7 +284,12 @@ $('seg-cam').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cam]');
   if (b) setCamera(Number(b.dataset.cam));
 });
-$('btn-speed').addEventListener('click', () => { simSpeed = { 1: 2, 2: 4, 4: 1 }[simSpeed]; syncButtons(); });
+function setSpeed(v) {
+  if (room?.active) return;
+  simSpeed = v;
+  syncButtons();
+}
+$('btn-speed').addEventListener('click', () => setSpeed({ 1: 2, 2: 4, 4: 1 }[simSpeed]));
 $('seg-alt').addEventListener('click', (e) => {
   const b = e.target.closest('[data-alt]');
   if (!b) return;
@@ -307,9 +322,11 @@ function mountSettingsPanel() {
     if (key === 'windE') { settings.windE = d.windE; }
     if (key === 'windN') { settings.windN = d.windN; }
   }, winchCfg.carrier.mass_kg.value);
+  room?.lockInputs($('settings-body'));
 }
 
 $('btn-apply').addEventListener('click', () => {
+  if (room.active) { room.applyDraft(draft); return; }
   applySettingsAndReset(draft);
   pops.show(null);
   if (!playing) setPlaying(true);
@@ -504,6 +521,7 @@ const MODES = ['acro', 'angle', 'horizon'];
 addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (remote.isOpen) { if (e.code === 'Escape') remote.close(); return; }
+  if (room.overlayOpen) { if (e.code === 'Escape') room.hide(); return; }
   if (keys.has(e.code)) return;
   keys.add(e.code);
   if (e.code.startsWith('Arrow') && !autopilot) e.preventDefault(); // jangan menggulir panel saat menerbangkan drone
@@ -511,6 +529,7 @@ addEventListener('keydown', (e) => {
     if (pops.open) pops.show(null);
     else if (!$('opt-overlay').classList.contains('hidden')) $('btn-opt-close').click();
     else if (!$('result-overlay').classList.contains('hidden')) $('result-overlay').classList.add('hidden');
+    else if (room.inMatch) pops.show('pop-room'); // ronde tidak bisa dijeda
     else setPlaying(!playing);
   }
   if (e.code === 'Space') { e.preventDefault(); armSw = !armSw; syncButtons(); }
@@ -527,7 +546,7 @@ addEventListener('keydown', (e) => {
     const box = $('s-laserOn');
     if (box) box.checked = settings.laserOn;
   }
-  if (e.code === 'KeyC') setCamera((camIdx + 1) % 6);
+  if (e.code === 'KeyC') setCamera((camIdx + 1) % (room.active ? 7 : 6));
   if (e.code === 'KeyP') setAutopilot(!autopilot);
   if (e.code === 'KeyV') {
     const order = ['off', 'althold', 'surface'];
@@ -536,15 +555,15 @@ addEventListener('keydown', (e) => {
     if (pilot) pilot.altMode = settings.altMode;
     syncButtons();
   }
-  if (e.code === 'Digit1') { simSpeed = 1; syncButtons(); }
-  if (e.code === 'Digit2') { simSpeed = 2; syncButtons(); }
-  if (e.code === 'Digit4') { simSpeed = 4; syncButtons(); }
+  if (e.code === 'Digit1') setSpeed(1);
+  if (e.code === 'Digit2') setSpeed(2);
+  if (e.code === 'Digit4') setSpeed(4);
   if (e.code === 'KeyB') {
     const r = mission.swapBattery(x, fc.armed);
     if (r.ok) { x[IDX.soc] = 1.0; mahUsed = 0; }
   }
   if (e.code === 'KeyN') nextDrone();
-  if (e.code === 'KeyR') { applySettingsAndReset(settings); }
+  if (e.code === 'KeyR' && !room.active) applySettingsAndReset(settings);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -596,6 +615,42 @@ function readManualSticks(dt) {
 // Init
 applySettingsAndReset(settings);
 mountSettingsPanel();
+
+// ---- Main bareng ----
+/** Kembali ke Launchpad, belum berjalan. */
+function standBy(s) {
+  playing = false;
+  autopilot = false;
+  simSpeed = 1;
+  applySettingsAndReset(s);
+  mountSettingsPanel();
+}
+room = new RoomUI({
+  scene, arena, winchCfg, pops, toasts, makeMission,
+  settings: () => settings,
+  applySettings: standBy,
+  prepare(s) {
+    pops.show(null);
+    standBy(s);
+    hasStartedOnce = true;
+    if (!camTouched) camIdx = 1;
+    syncButtons();
+  },
+  begin() {
+    mission.started = true; // jam misi jalan sejak hitung mundur selesai, bukan sejak arm
+    playing = true;
+    syncButtons();
+  },
+  stop() { playing = false; syncButtons(); },
+  leave(s) {
+    standBy(s);
+    hasStartedOnce = false;
+    autopilot = true;
+    if (camIdx === 6) camIdx = 1;
+    syncButtons();
+  },
+});
+$('btn-room-rc').addEventListener('click', () => $('btn-rc').click());
 
 // ---- Loop Render & Simulasi ----
 let last = performance.now(), acc = 0;
@@ -687,10 +742,14 @@ function placeCamera(p) {
     t = [p[0], p[1] - 0.08, p[2]];
     const f = tmpV.set(0, 0, -1).applyQuaternion(droneMesh.quaternion);
     az += Math.atan2(-f.x, -f.z);
-  } else if (camIdx === 2) t = arenaToThree([10, 10, 0]);
+  } else if (camIdx === 6) {
+    t = room.friend.at;
+    const f = tmpV.set(0, 0, -1).applyQuaternion(room.friend.drone.quaternion);
+    az += Math.atan2(-f.x, -f.z);
+  } else if (camIdx === 2) t = room.active ? room.friend.middle : arenaToThree([10, 10, 0]);
   else t = arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0.12]);
   // layar sempit: mundur supaya lebar objek tetap muat
-  const d = o.dist * Math.max(1, (camIdx === 2 ? 1.05 : 1.15) / cam.aspect), el = o.el * deg;
+  const d = o.dist * Math.max(1, (camIdx === 2 ? (room.active ? 1.8 : 1.05) : 1.15) / cam.aspect), el = o.el * deg;
   cam.position.set(t[0] + d * Math.cos(el) * Math.sin(az), Math.max(0.06, t[1] + d * Math.sin(el)), t[2] + d * Math.cos(el) * Math.cos(az));
   cam.lookAt(...t);
 }
@@ -793,12 +852,14 @@ function frame(now) {
     }
     if (n >= maxSub) acc = 0;
 
-    if (!resultShown && (mission.finished || (autopilot && pilot.phase === 'done'))) {
+    if (!room.active && !resultShown && (mission.finished || (autopilot && pilot.phase === 'done'))) {
       showResultModal(mission.summary());
     }
   } else {
     acc = 0;
   }
+
+  room.frame({ mission, x, armed: out.armed }, dtWall);
 
   // Render scene & kamera
   const p = nedToThree(x.slice(IDX.p, IDX.p + 3));
@@ -809,7 +870,7 @@ function frame(now) {
 
   placeCamera(p);
   // bayangan tajam di sekitar yang sedang dilihat saja
-  const near = camIdx === 2 ? null : camIdx >= 3 ? arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0]) : p;
+  const near = camIdx === 2 ? null : camIdx === 6 ? room.friend.at : camIdx >= 3 ? arenaToThree([...arena.payload_start[['pantry_beanbags', 'ice_cream_maker_foam_balls', 'oven_cubes'][camIdx - 3]].center, 0]) : p;
   const c = near ?? arenaToThree([10, 10, 0]), w = near ? 1.9 : 13;
   if (sun.userData.w !== w) {
     sun.userData.w = w;
@@ -821,6 +882,7 @@ function frame(now) {
   sun.position.set(c[0] - 0.35 * w * 2.4, w * 2.4, c[2] + 0.55 * w * 2.4);
   renderer.render(scene, cam);
   placeLabels();
+  room.placeTag(cam, view.clientWidth, view.clientHeight);
   drawReticle(cam, nedToThree(x.slice(IDX.v, IDX.v + 3)), view.clientWidth, view.clientHeight, camIdx === 0);
 
   // Perbarui OSD
@@ -887,12 +949,12 @@ function frame(now) {
   const canRecover = mission.unitDown && mission.droneStatus[mission.activeDrone] === 'active';
   const droneBtn = canRecover ? 'Kembali ke Launchpad' : 'Drone cadangan';
   const [status, warn] = !playing ? ['', false] // layar mulai dan jeda sudah menjelaskan
-    : mission.unitDown ? [mission.events.some((e) => e.type.startsWith('crash') && /tipped/.test(e.detail)) ? 'Drone terguling' : 'Drone jatuh', true]
+    : room.status() ?? (mission.unitDown ? [mission.events.some((e) => e.type.startsWith('crash') && /tipped/.test(e.detail)) ? 'Drone terguling' : 'Drone jatuh', true]
       : linkLoss ? ['Sinyal putus, motor mati. Sambungkan lagi, lalu arm ulang.', true]
         : autopilot ? [pilotText(pilot.statusText), false]
           : mission.winch?.perched ? ['Corong tersangkut di ujung TOP BASE. Motor sedang menahan guling. Naik dulu, lalu geser ke tengah.', true]
             : nose && !nose.safe && nose.waiting ? [`Hook tidak akan kena. Putar hidung ${Math.round(Math.abs(nose.err))}° ke ${nose.err > 0 ? 'kiri' : 'kanan'} sebelum naik.`, true]
-              : [dockText(), false];
+              : [dockText(), false]);
   const cta = !playing ? '' : mission.unitDown && (canRecover || mission.droneStatus.includes('standby')) ? `${droneBtn} (N)` : linkLoss ? 'Sambungkan sinyal (L)' : '';
   if (droneBtn !== lastDroneBtn) $('btn-drone').textContent = lastDroneBtn = droneBtn;
   const rcText = !remote.pad ? 'Remote belum terhubung' : manual.calibrated ? `${remote.name} siap`
@@ -937,4 +999,6 @@ window.__sim = {
   get camera() { return { ...camServo }; },
   set playing(v) { setPlaying(v); },
   set autopilot(v) { setAutopilot(v); },
+  get room() { return room; },
+  get draws() { return renderer.info.render.calls; },
 };
