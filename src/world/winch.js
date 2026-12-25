@@ -7,6 +7,8 @@
 // Modul murni tanpa Three.js, deterministik.
 import { HookRig, HookServos } from '../physics/hookRig.js';
 import { UnitContact } from '../physics/unitContact.js';
+import { DEFAULT_WORLD_PARAMS } from './arena.js';
+import { PAYLOAD_PHYSICS_ESTIMATE } from './payload.js';
 import { MachineFrame } from './zup.js';
 
 const val = (o) => o.value;
@@ -82,10 +84,27 @@ function stationSpecs(cfg, st, frame, items, type, massKg, refMassKg) {
   });
 }
 
+/** Tembok dan batas lapangan dari data/arena.json di kerangka mesin, untuk HookRig.setWalls. Ukurannya sama dengan tembok drone. */
+function wallsLocal(arena, frame, opts) {
+  const at = ([x, y]) => frame.posToLocal([y, x, 0]), [W, H] = arena.size_m.value;
+  return {
+    half: opts.wallHalfThicknessM ?? DEFAULT_WORLD_PARAMS.wallHalfThicknessM.value,
+    height: arena.wall_height_m?.value ?? opts.wallHeightM ?? DEFAULT_WORLD_PARAMS.wallHeightM.value,
+    list: arena.walls.map((w) => {
+      const a = at(w.p1), b = at(w.p2), len = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      return { id: w.id, a: [a[0], a[1]], u, n: [-u[1], u[0]], len };
+    }),
+    bounds: [[[0, 0], [1, 0]], [[0, 0], [0, 1]], [[W, H], [-1, 0]], [[W, H], [0, -1]]].map(([on, [nx, ny]]) => {
+      const n = frame.vecToLocal([ny, nx, 0]), q = at(on);
+      return { n: [n[0], n[1]], c: n[0] * q[0] + n[1] * q[1] };
+    }),
+  };
+}
+
 /** Satu mesin di satu pickup zone. */
 export class WinchStation {
-  /** id: 'pantry' atau kunci pada cfg.stations. */
-  constructor(id, arena, cfg, missionCfg, servos) {
+  /** id: 'pantry' atau kunci pada cfg.stations. worldOpts: tinggi dan tebal tembok, sama dengan resolveDroneCollisions. */
+  constructor(id, arena, cfg, missionCfg, servos, worldOpts = {}) {
     this.id = id;
     this.cfg = cfg;
     this.servos = servos;
@@ -100,6 +119,12 @@ export class WinchStation {
     this.specs = st
       ? stationSpecs(cfg, st, this.frame, start.items, this.typeOf[1], mass(this.typeOf[1]), mass('green_beanbag') + val(cfg.carrier.mass_kg))
       : pantrySpecs(cfg, mass('green_beanbag'));
+    for (const s of this.specs) {
+      const est = PAYLOAD_PHYSICS_ESTIMATE[s.type];
+      s.restitution = est.restitution;
+      s.wallFriction = est.friction;
+    }
+    this.walls = wallsLocal(arena, this.frame, worldOpts);
     this.load = this.machineLoad();
     this.dockZ = val(cfg.flying_unit.parked_height_mm) / 1000;
     this.setupFunnel();
@@ -142,6 +167,7 @@ export class WinchStation {
 
   reset() {
     this.rig = new HookRig(this.cfg, this.servos, this.specs);
+    this.rig.setWalls(this.walls);
     this.turned = { 1: 0, '-1': 0 }; // putaran spool (rad) tiap kelompok
     this.lifted = { 1: false, '-1': false };
     this.catchLimit = { 1: 6, '-1': 6 };
@@ -270,7 +296,7 @@ export class WinchStation {
 
 /** Semua mesin di arena plus servo hook unit terbang. */
 export class WinchSystem {
-  constructor(arena, cfg, missionCfg) {
+  constructor(arena, cfg, missionCfg, worldOpts = {}) {
     this.cfg = cfg;
     this.gearZ = val(cfg.flying_unit.gear_height_mm) / 1000;
     this.subH = val(cfg.sim.substep_s);
@@ -278,7 +304,7 @@ export class WinchSystem {
     this.tipCos = Math.cos(val(cfg.unit_contact.tip_over_deg) * RAD);
     this.servos = new HookServos(cfg);
     const ids = ['pantry', ...Object.keys(cfg.stations ?? {})];
-    this.stations = ids.map((id) => new WinchStation(id, arena, cfg, missionCfg, this.servos));
+    this.stations = ids.map((id) => new WinchStation(id, arena, cfg, missionCfg, this.servos, worldOpts));
     this.pantry = this.stations[0];
     this.reset();
   }
