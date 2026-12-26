@@ -21,6 +21,7 @@ export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
     orderPreset: 'balanced',
     orderSeed: 42,
     cleanInsideMargin: true,
+    arenaId: 'booklet', // id di data/arenas.json, atau 'booklet' untuk data/arena.json
     wallHeightM: 2.0,
     wallLook: 'solid', // 'solid' = padat, 'clear' = tembus pandang; hanya tampilan
 
@@ -109,7 +110,8 @@ function selectCtrl(id, label, tag, val, options) {
     </div>`;
 }
 
-export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
+/** arenas: [{ id, name }] yang bisa dipilih. */
+export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0, arenas = []) {
   container.innerHTML = `
     <div class="tab-pane active" data-pane="misi">
       <div class="sec-title">Payload dan waktu</div>
@@ -129,6 +131,7 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0) {
       ${numCtrl('orderSeed', 'Seed pesanan acak', null, draft.orderSeed, 1, 99999)}
 
       <div class="sec-title">Arena</div>
+      ${selectCtrl('arenaId', 'Layout', ['est', 'usulan'], draft.arenaId, arenas.map((a) => [a.id, a.name]))}
       ${selectCtrl('wallLook', 'Tampilan dinding', null, draft.wallLook, [
         ['solid', 'Padat, tidak tembus pandang'],
         ['clear', 'Tembus pandang'],

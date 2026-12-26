@@ -19,4 +19,6 @@
 - [x] 5.13 Payload mesin penarik tertahan tembok dan batas lapangan (sesi 038). Belum: ukur pantulan dan gesekan terhadap tembok, corong drone di puncak tembok
 - [x] 5.14 Tampilan simulator gaya goggles: OSD di atas 3D sepenuh layar, panel dari tombol melayang (sesi 039). Belum: samakan halaman mesin penarik
 - [x] 5.15 Main bareng 2 pemain (babak knockout): kode room atau link, dua arena kiri-kanan, mulai serentak, skor berdua, hasil, main lagi (`src/net`, `web/room.js`, `web/friend3d.js`, sesi 040-041). Belum: uji dua laptop di jaringan berbeda, kelancaran di komputer pemain, kontrol sentuh HP
+- [x] 5.16 Pilihan arena: 10 layout latihan ACC pemilik, pemeriksa aturan booklet v2.1, penampil 3D `web/arena.html`, bisa dipilih di simulator dan main bareng (sesi 045-047). Belum: benchmark CLI per arena, uji main bareng di jaringan asli
+- [ ] 5.17 Sesuaikan simulator dengan booklet v2.1: carrier 200 g, lepas payload satu per satu, ganti baterai
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

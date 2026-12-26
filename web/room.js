@@ -18,6 +18,7 @@ const clockTenth = (ms) => `${clock(ms)},${Math.floor(ms / 100) % 10}`;
 export class RoomUI {
   /**
    * game: { scene, arena, winchCfg, pops, toasts, settings(), makeMission(s),
+   *   arenaName(s) nama arena pada setelan s,
    *   applySettings(s) ulang dengan setelan s tanpa mulai, prepare(s) bersiap di Launchpad, begin(), stop(), leave(s) }
    */
   constructor(game) {
@@ -201,7 +202,7 @@ export class RoomUI {
     const ready = me.ready ? 'Batal siap' : 'Siap';
     $('room-note').textContent = this.note || (alone ? 'Kirim kode atau link ini ke temanmu, lalu tunggu dia masuk.'
       : me.ready ? `Menunggu ${this.friendName} siap.`
-        : r.role === 'host' ? 'Setelan drone dan misi memakai Pengaturan milikmu.' : `Setelan drone dan misi mengikuti ${this.friendName}.`);
+        : r.role === 'host' ? `Arena ${this.game.arenaName(r.settings)}. Setelan drone dan misi memakai Pengaturan milikmu.` : `Arena ${this.game.arenaName(r.settings)}. Setelan drone dan misi mengikuti ${this.friendName}.`);
     $('btn-room-ready').textContent = ready;
     $('btn-room-ready').disabled = $('btn-room-again').disabled = !r.canReady;
     if (stage === 'lobby') $('room-title').textContent = 'Room';
