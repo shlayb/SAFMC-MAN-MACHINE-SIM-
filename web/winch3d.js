@@ -2,6 +2,7 @@
 // Tampilan 3D tiga mesin penarik (pantry, ice cream maker, oven) dan unit terbang. Bentuk dari ARENA V3 (web/models/*.json, mm, Z ke atas);
 // posisi dibaca dari WinchSystem sehingga gambar dan fisika memakai angka yang sama.
 import * as THREE from 'three';
+import { buildGuard } from './guard3d.js';
 import { arenaToThree, zUpQuatThree } from '../src/render/coords.js';
 import { mulMM } from '../src/world/zup.js';
 
@@ -340,6 +341,9 @@ export class WinchVisuals {
     // Motor dan prop: bagian diam (g) dan berputar (b); bentuknya diisi loadModels dari motor-prop.json.
     // s = arah putar terhadap +z: M1 dan M4 searah jarum jam (-1), M2 dan M3 sebaliknya (+1).
     const bodyZ = 136 - this.cfg.flying_unit.parked_height_mm.value;
+    this.guard = buildGuard();
+    this.guard.position.z = bodyZ;
+    this.unit.add(this.guard);
     for (const x of [1, -1]) {
       for (const y of [1, -1]) {
         const g = new THREE.Group(), b = new THREE.Group(), s = x * y;
@@ -430,8 +434,7 @@ export class WinchVisuals {
     for (const [name, faces] of Object.entries(r.drone)) {
       const g = facesToGeometry(faces), m = PART[name] ?? PART.mount;
       const put = (fn) => { const o = new THREE.Mesh(g, m); fn?.(o); body.add(o); };
-      if (name === 'guard') { for (const x of [1, -1]) for (const y of [1, -1]) put((o) => o.scale.set(x, y, 1)); }
-      else put();
+      if (name !== 'guard') put(); // ring prop bulat dari CAD unit tidak ditampilkan [Pemilik 2026-12-27]
     }
     this.unit.add(body);
 

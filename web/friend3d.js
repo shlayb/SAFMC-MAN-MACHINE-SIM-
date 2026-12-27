@@ -7,6 +7,7 @@ import { arenaToNed } from '../src/world/arena.js';
 import { applyView } from '../src/net/snapshot.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { WinchVisuals } from './winch3d.js';
+import { buildPlainGuard } from './guard3d.js';
 
 /** Jarak antar lapangan dan tinggi jaring: ESTIMASI, booklet hanya menyebut "dipisah jaring". */
 const GAP_M = 1, NET_H_M = 4;
@@ -30,6 +31,8 @@ export class FriendArena {
     this.drone = buildDroneMesh();
     this.plain = this.drone.children.filter((o) => o.name !== 'cargo'); // bentuk tanpa mesin penarik
     this.root.add(this.drone);
+    this.plainGuard = buildPlainGuard();
+    this.drone.add(this.plainGuard.holder);
     this.payloads = new PayloadVisuals(this.root, this.drone);
     this.winch = new WinchVisuals(this.root, this.drone, winchCfg);
     this.winch.loadModels().catch((e) => console.error('Model CAD arena teman gagal dimuat:', e));
@@ -62,6 +65,8 @@ export class FriendArena {
       this.root.add(this.field);
       this.winch.attach(this.mirror.winch);
       for (const o of this.plain) o.visible = !settings.useWinch;
+      this.winch.guard.visible = settings.droneId === 'guard';
+      this.plainGuard.guard.visible = settings.droneId === 'guard' && !settings.useWinch;
       this.payloads.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;
     } else this.mirror.reset();
     this.payloads.clear();

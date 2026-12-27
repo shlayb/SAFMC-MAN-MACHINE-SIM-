@@ -32,6 +32,7 @@
 - Main bareng (sesi 040-043): tombol Main bareng di layar mulai; buat room atau gabung dengan kode/link, dua arena kiri-kanan, skor berdua dan jeda jaringan di atas, hasil sesuai aturan knockout. Selama di room: selalu manual, 1x, tanpa jeda. Koneksi di `src/net`, layar di `web/room.js`, arena teman di `web/friend3d.js`. Di jaringan tiruan antar rumah gambar teman tertinggal 76 ms tanpa macet (sesi 043). `npm test`: 139 tes lulus.
 - Tembok (sesi 044): bawaannya padat, bisa dibuat tembus pandang di Pengaturan > Misi; kamera pengikut maju atau naik bila terhalang. `npm test`: 143 tes lulus.
 - Pilihan arena (sesi 045-047): selain Booklet, simulator dan main bareng bisa memakai 10 layout latihan yang semuanya sudah ACC pemilik (sesi 047); denah 3D-nya di `web/arena.html`. Data dan statusnya di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`. `npm test`: 159 tes lulus.
+- Pilihan drone (sesi 048): tanpa / dengan pelindung prop (`web/guard3d.js`, `data/drone.json` `prop_guard`, nilai estimasi). Ring prop bulat hijau sudah dihapus. Pilot Virtual 48/48 pada keduanya; sisa baterai dengan pelindung sekitar setengahnya.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan

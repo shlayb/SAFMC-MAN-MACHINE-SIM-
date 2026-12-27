@@ -39,6 +39,13 @@
     "battery_selected": { "value": null, "source": "TBD", "note": "Dipilih di simulator tanpa ubah kode [PRD K-01]." }
   },
 
+  "prop_guard": {
+    "note": "Pilihan drone di simulator. Desain pelindung prop: cetak PETG 4 mm, ring dibelah dua. Belum dicetak, ditimbang, atau diuji.",
+    "mass_kg": { "value": 0.173, "source": "estimasi", "ref": "volume model CAD, isi penuh, termasuk standoff dan baut" },
+    "inertia_kgm2": { "value": [0.00255, 0.00219, 0.00453], "source": "estimasi", "ref": "roll, pitch, yaw dari bentuk model dengan kepadatan rata" },
+    "radius_m": { "value": 0.207, "source": "estimasi", "ref": "titik terjauh pelindung dari pusat drone; dipakai untuk benturan tembok" }
+  },
+
   "carrier": {
     "mass_max_kg": { "value": 0.25, "source": "aturan", "ref": "booklet 3.3.4.4: tanpa payload" },
     "size_max_m": { "value": 0.2, "source": "aturan", "ref": "booklet 3.3.4.4: maksimal 20 cm ke segala arah" },
