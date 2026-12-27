@@ -16,6 +16,7 @@ import { flyingUnitItem } from '../src/world/winch.js';
 import { SensorModel } from '../src/physics/disturbances.js';
 import { buildArena, buildDroneMesh, PayloadVisuals } from './arena3d.js';
 import { WinchVisuals } from './winch3d.js';
+import { buildPlainGuard } from './guard3d.js';
 import { Remote } from './remote.js';
 import { createDefaultSettings, buildSettingsUI, updateStickDots, downloadFlightCsv } from './ui.js';
 import { Pops, Toasts, drawOrders, drawReticle } from './hud.js';
@@ -60,6 +61,9 @@ const visuals = new PayloadVisuals(scene, droneMesh);
 const plainDroneParts = droneMesh.children.filter((o) => o.name !== 'cargo'); // bentuk lama, dipakai bila mesin penarik dimatikan
 const winchVisuals = new WinchVisuals(scene, droneMesh, winchCfg);
 winchVisuals.loadModels().catch((e) => console.error('Model CAD gagal dimuat, memakai bentuk pengganti:', e));
+const plainGuard = buildPlainGuard();
+droneMesh.add(plainGuard.holder);
+const GUARD = droneCfg.prop_guard;
 const cam = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
 new ResizeObserver(() => {
   renderer.setSize(view.clientWidth, view.clientHeight);
@@ -99,7 +103,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // ---- State Pengaturan & Simulasi ----
-let settings = createDefaultSettings(baseControl, missionCfg, winchCfg);
+let settings = { ...createDefaultSettings(baseControl, missionCfg, winchCfg), guardMassKg: GUARD.mass_kg.value };
 let draft = { ...settings };
 
 let playing = false;
@@ -140,6 +144,10 @@ function buildActivePhysics(s) {
     r: [0, 0, 0],
     J: [2e-3 * massRatio, 0, 0, 0, 2e-3 * massRatio, 0, 0, 0, 3.5e-3 * massRatio],
   }];
+  if (s.droneId === 'guard') {
+    const [jr, jp, jy] = GUARD.inertia_kgm2.value;
+    baseMassItems.push({ m: GUARD.mass_kg.value, r: [0, 0, 0], J: [jr, 0, 0, 0, jp, 0, 0, 0, jy] });
+  }
   c.mass = computeDynamicMass(baseMassItems, []);
   c.battery.capacityAh = s.capacityAh;
   c.battery.rInt = s.rInt;
@@ -183,7 +191,7 @@ function makeMission(s) {
     cleanInsideMargin: s.cleanInsideMargin,
     orders: createServingOrders({ preset: s.orderPreset, seed: s.orderSeed }),
     mountBodyM: [s.mountXcm / 100, s.mountYcm / 100, s.mountZcm / 100],
-    worldOpts: { wallHeightM: s.wallHeightM },
+    worldOpts: { wallHeightM: s.wallHeightM, ...(s.droneId === 'guard' ? { droneRadiusM: GUARD.radius_m.value } : {}) },
     winch: activeWinch(s),
   });
 }
@@ -202,6 +210,9 @@ function applySettingsAndReset(newSettings) {
   mission = makeMission(settings);
   for (const o of plainDroneParts) o.visible = !settings.useWinch;
   winchVisuals.attach(mission.winch);
+  winchVisuals.guard.visible = settings.droneId === 'guard';
+  plainGuard.guard.visible = settings.droneId === 'guard' && !settings.useWinch;
+  $('gate-drone').value = settings.droneId;
   visuals.cargoGroup.position.y = settings.useWinch ? -0.08 : 0;
 
   pilot = new VirtualPilot(arena, activeControl, {
@@ -211,7 +222,7 @@ function applySettingsAndReset(newSettings) {
     tSwapS: settings.tSwapS,
     allowBatterySwap: true,
     hoverThrottle01: hoverSol.throttle,
-    unitMassKg: settings.droneBaseMassKg,
+    unitMassKg: settings.droneBaseMassKg + (settings.droneId === 'guard' ? GUARD.mass_kg.value : 0),
     human: {
       cruiseSpeedMps: settings.cruiseSpeedMps,
       cornerSpeedMps: settings.cornerSpeedMps,
@@ -289,6 +300,12 @@ $('gate-arena').addEventListener('change', () => {
   if (room.active) return; // di room, arena mengikuti Pengaturan pembuat room
   applySettingsAndReset({ ...settings, arenaId: $('gate-arena').value });
   if (!hasStartedOnce && !camTouched) { camIdx = 2; syncButtons(); } // perlihatkan denahnya; saat mulai pindah ke Ikuti drone
+  mountSettingsPanel();
+});
+$('gate-drone').addEventListener('change', () => {
+  if (room.active) return; // di room, drone mengikuti pembuat room
+  applySettingsAndReset({ ...settings, droneId: $('gate-drone').value });
+  if (!hasStartedOnce && !camTouched) { camIdx = 1; syncButtons(); } // perlihatkan drone yang dipilih
   mountSettingsPanel();
 });
 $('btn-play').addEventListener('click', () => setPlaying(true));

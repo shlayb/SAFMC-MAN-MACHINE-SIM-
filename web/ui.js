@@ -10,6 +10,7 @@ export { BATTERY_PRESETS };
 export function createDefaultSettings(controlCfg, missionCfg, winchCfg) {
   const massRefKg = winchCfg.flying_unit.mass_kg.value; // massa unit terbang (estimasi) dari data/winch.json
   return {
+    droneId: 'plain', // 'guard' = dengan pelindung prop (data/drone.json prop_guard)
     useWinch: true, // beanbag lewat mesin penarik + hook; mati = semua payload memakai t_pickup / t_drop
     useWinchServe: true, // bola foam dan kubus juga lewat mesin penarik
     massRefKg,
@@ -221,7 +222,8 @@ export function buildSettingsUI(container, draft, onLiveChange, carrierKg = 0, a
   const updateMtow = () => {
     const n = draft.useWinch ? 6 : draft.capacity; // hook selalu membawa 6 beanbag
     const worstPayloadKg = n * 0.085; // beban terberat = beanbag 85 g
-    const res = validateMTOW(draft.droneBaseMassKg, 0, draft.useWinch ? 6 * carrierKg : 0, worstPayloadKg, 2.5);
+    const guardKg = draft.droneId === 'guard' ? draft.guardMassKg : 0;
+    const res = validateMTOW(draft.droneBaseMassKg + guardKg, 0, draft.useWinch ? 6 * carrierKg : 0, worstPayloadKg, 2.5);
     const el = container.querySelector('#mtow-preview');
     if (!el) return;
     el.className = `mtow-box ${res.ok ? 'ok' : 'over'}`;
