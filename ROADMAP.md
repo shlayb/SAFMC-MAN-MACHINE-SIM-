@@ -21,5 +21,6 @@
 - [x] 5.15 Main bareng 2 pemain (babak knockout): kode room atau link, dua arena kiri-kanan, mulai serentak, skor berdua, hasil, main lagi (`src/net`, `web/room.js`, `web/friend3d.js`, sesi 040-041). Belum: uji dua laptop di jaringan berbeda, kelancaran di komputer pemain, kontrol sentuh HP
 - [x] 5.16 Pilihan arena: 10 layout latihan ACC pemilik, pemeriksa aturan booklet v2.1, penampil 3D `web/arena.html`, bisa dipilih di simulator dan main bareng (sesi 045-047). Belum: benchmark CLI per arena, uji main bareng di jaringan asli
 - [x] 5.18 Pilihan drone tanpa / dengan pelindung prop (sesi 048). Belum: timbang pelindung cetak, uji main bareng
+- [ ] 5.19 CAD mesin penarik versi coupling dan corong tinggi (sesi 049, `docs/mesin-penarik-cad.md`). Belum: periksa di Fusion, cetak contoh, uji kopling dan pengait, sesuaikan simulator
 - [ ] 5.17 Sesuaikan simulator dengan booklet v2.1: carrier 200 g, lepas payload satu per satu, ganti baterai
 - [ ] 6. M6 Validasi, runner batch multi-seed (G-1..G-5) & Optimizer web (tahap 1 selesai sesi 021: 4 strategi, CLI & modal Optimizer, deploy Vercel); belum: impor diff INAV, Pilot Virtual Acro, kalibrasi M1.5

@@ -33,6 +33,7 @@
 - Tembok (sesi 044): bawaannya padat, bisa dibuat tembus pandang di Pengaturan > Misi; kamera pengikut maju atau naik bila terhalang. `npm test`: 143 tes lulus.
 - Pilihan arena (sesi 045-047): selain Booklet, simulator dan main bareng bisa memakai 10 layout latihan yang semuanya sudah ACC pemilik (sesi 047); denah 3D-nya di `web/arena.html`. Data dan statusnya di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`. `npm test`: 159 tes lulus.
 - Pilihan drone (sesi 048): tanpa / dengan pelindung prop (`web/guard3d.js`, `data/drone.json` `prop_guard`, nilai estimasi). Ring prop bulat hijau sudah dihapus. Pilot Virtual 48/48 pada keduanya; sisa baterai dengan pelindung sekitar setengahnya.
+- CAD mesin penarik (sesi 049): versi coupling 4 x 8 dan corong 20 mm lebih tinggi, ukuran dan alasannya di `docs/mesin-penarik-cad.md`. Belum dicetak atau diuji; simulator masih memakai mesin dan corong lama.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -47,6 +48,7 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
+- CAD di Fusion 360: dari laptop pemilik (Fusion terbuka, Fusion MCP Server menyala, `.mcp.json`), bandingkan desain di Fusion dengan `docs/mesin-penarik-cad.md`. Baca saja sebelum pemilik setuju mengubah.
 - Menambah arena: tulis layout berstatus `usulan` di `data/arenas.json`, pemilik menilai di `web/arena.html`, lalu ubah menjadi `acc`; jumlah dan daftar arena di `tests/arenas.test.js` ikut diperbarui.
 - Sesuaikan simulator dengan booklet v2.1: carrier maks 200 g, payload dilepas satu per satu, aturan ganti baterai (log 045).
 - Main bareng: pemilik mencoba dengan teman di dua laptop dan dua jaringan; laporkan jeda jaringan (kanan atas) dan kelancaran gambar.
