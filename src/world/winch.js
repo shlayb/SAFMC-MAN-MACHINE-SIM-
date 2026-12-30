@@ -47,13 +47,14 @@ function pantrySpecs(cfg, bagMassKg) {
 }
 
 /** Titik kontak bola (26 titik permukaan + alas persegi) atau kubus (kisi 3x3 tiap sisi), ditambah ujung pengait. */
-function carrierPoints(c, loop) {
-  const [cx, cy, cz] = val(c.payload_center_mm), h = val(c.size_mm) / 2, t = val(c.tray_mm) / 2, pts = [];
-  if (val(c.shape) === 'ball') for (const x of [-t, t]) for (const y of [-t, t]) pts.push([cx + x, cy + y, 0]);
+function carrierPoints(c, loop, [cx, cy, cz], yawDeg) {
+  const h = val(c.size_mm) / 2, t = val(c.tray_mm) / 2, pts = [], co = Math.cos(yawDeg * RAD), si = Math.sin(yawDeg * RAD);
+  const at = (x, y, z) => pts.push([cx + x * co - y * si, cy + x * si + y * co, z]);
+  if (val(c.shape) === 'ball') for (const x of [-t, t]) for (const y of [-t, t]) at(x, y, 0);
   for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
     if (!x && !y && !z) continue;
     const n = val(c.shape) === 'ball' ? h / Math.hypot(x, y, z) : h;
-    pts.push([cx + x * n, cy + y * n, Math.max(0, cz + z * n)]);
+    at(x * n, y * n, z < 0 && val(c.shape) !== 'ball' ? 0 : Math.max(0, cz + z * n)); // alas kotak dianggap di lantai
   }
   for (const i of [0, 4, 8, 12]) pts.push(loop[i]);
   return pts;
@@ -61,25 +62,30 @@ function carrierPoints(c, loop) {
 
 /** 6 carrier bola/kubus: tiap titik di arena.json dipasangkan ke hook terdekat; rail = garis lurus dari pusat ke titik itu. */
 function stationSpecs(cfg, st, frame, items, type, massKg, refMassKg) {
-  const c = st.carrier, R = val(c.payload_center_mm)[0], [lx, ly] = val(cfg.carrier_loop.center_mm);
+  const c = st.carrier, loopCfg = st.loop_mm ? val(st.loop_mm) : { ...val(cfg.carrier.loop_mm), x: val(cfg.carrier_loop.center_mm)[0], y: val(cfg.carrier_loop.center_mm)[1] };
   const first = val(cfg.hook.first_azimuth_deg), used = new Set(), side = val(st.rail_side);
   return items.map((it, index) => {
     const [px, py] = frame.posToLocal([it.pos[1], it.pos[0], 0]).map((v) => v * 1000);
     const az = Math.atan2(py, px) / RAD, slot = Math.round((az - first) / 60), hookAz = first + 60 * slot;
     if (used.has(((slot % 6) + 6) % 6)) throw new Error(`dua payload ${type} jatuh ke hook yang sama; periksa machine_yaw_deg mesin ${type}`);
     used.add(((slot % 6) + 6) % 6);
-    const ex = R * Math.cos(hookAz * RAD), ey = R * Math.sin(hookAz * RAD);
     const off = Math.atan2(Math.sin((az - hookAz) * RAD), Math.cos((az - hookAz) * RAD)) / RAD;
-    const loop = loopPoints(val(cfg.carrier.loop_mm), lx, ly), pts = carrierPoints(c, loop);
+    // carrier sudut (rail tidak segaris hook): m = +1 di kiri garis hook, -1 cerminannya, 0 = carrier biasa
+    const m = st.corner && Math.abs(off) > 5 ? Math.sign(off) : 0, v = m ? st.corner : c, flip = (p) => [p[0], p[1] * (m || 1), ...p.slice(2)];
+    const center = flip(val(v.payload_center_mm)), co = Math.cos(hookAz * RAD), si = Math.sin(hookAz * RAD);
+    const ex = center[0] * co - center[1] * si, ey = center[0] * si + center[1] * co;
+    const loop = loopPoints(loopCfg, loopCfg.x, loopCfg.y), pts = carrierPoints(c, loop, center, m ? m * val(v.payload_yaw_deg) : 0);
     const s = val(c.size_mm);
     return {
       type, index, g: 1, side: 1, k: hookAz, yawDeg: hookAz, dirDeg: Math.atan2(py - ey, px - ex) / RAD,
-      travelMm: Math.hypot(px - ex, py - ey), massKg: massKg + val(c.mass_kg), inertiaBoxMm: [s, s, s],
+      travelMm: Math.hypot(px - ex, py - ey), massKg: massKg + val(c.mass_kg), inertiaBoxMm: c.inertia_box_mm ? val(c.inertia_box_mm) : [s, s, s],
       // sisi rail: +1 kiri, -1 kanan (dilihat ke luar). outer = ke arah belokan rail
       railSide: side === 'left' ? 1 : side === 'right' ? -1 : off < -1 ? -1 : 1,
-      com: val(c.com_mm), loop, pts, nFloor: pts.length, nShell: pts.length, floorDamping: val(c.floor_damping_ns_m),
+      ropeTieMm: v.rope_tie_mm || st.rope_tie_mm ? flip(val(v.rope_tie_mm ?? st.rope_tie_mm)) : null,
+      variant: m > 0 ? 'kiri' : m < 0 ? 'kanan' : 'tengah', landingMm: flip(val((m ? st.corner : st.release).landing_offset_mm)),
+      com: flip(val(v.com_mm)), loop, pts, nFloor: pts.length, nShell: pts.length, floorDamping: val(c.floor_damping_ns_m),
       contactScale: (massKg + val(c.mass_kg)) / refMassKg,
-      ball: val(c.shape) === 'ball' ? { center: val(c.payload_center_mm), radiusMm: s / 2 } : null,
+      ball: val(c.shape) === 'ball' ? { center, radiusMm: s / 2 } : null,
     };
   });
 }
@@ -290,7 +296,7 @@ export class WinchStation {
   /** Apakah arah hidung sekarang aman untuk mengait kelompok g? Batas dari data/winch.json. */
   noseSafe(errDeg, g) {
     const [bad, good] = val(this.cfg.hook.nose_window_deg), e = this.station ? null : errDeg * g;
-    return e === null ? Math.abs(errDeg) < good : e > bad && e < good;
+    return e === null ? Math.abs(errDeg) < val(this.cfg.hook.nose_window_station_deg) : e > bad && e < good;
   }
 }
 

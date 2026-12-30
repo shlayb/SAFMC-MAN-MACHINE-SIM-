@@ -33,6 +33,7 @@
 - Tembok (sesi 044): bawaannya padat, bisa dibuat tembus pandang di Pengaturan > Misi; kamera pengikut maju atau naik bila terhalang. `npm test`: 143 tes lulus.
 - Pilihan arena (sesi 045-047): selain Booklet, simulator dan main bareng bisa memakai 10 layout latihan yang semuanya sudah ACC pemilik (sesi 047); denah 3D-nya di `web/arena.html`. Data dan statusnya di `data/arenas.json`, diperiksa terhadap booklet v2.1 oleh `src/world/arenaRules.js`. `npm test`: 159 tes lulus.
 - Pilihan drone (sesi 048): tanpa / dengan pelindung prop (`web/guard3d.js`, `data/drone.json` `prop_guard`, nilai estimasi). Ring prop bulat hijau sudah dihapus. Pilot Virtual 48/48 pada keduanya; sisa baterai dengan pelindung sekitar setengahnya.
+- Mesin CAD asli (sesi 049): ketiga mesin, slider, carrier, dan unit terbang memakai CAD Fusion pemilik lengkap dengan mur dan baut (`web/models/mesin-*.json`, `unit-v3.json`); fisika di `data/winch.json` mengikuti ukurannya. Skor Pilot Virtual turun ke 28-48 karena pengait bola dan kubus di CAD lebih sempit; lihat log 049. `npm test`: 159 tes lulus.
 - Belum ada: cfg fisika dari data drone (M1.5 masih TBD), uji TX16S asli, `NAV POSHOLD` (optical flow XY), Pilot Virtual mode Acro, M6 (batch perbandingan baterai/strategi G-1..G-5, impor `diff all`), dynamic gyro notch, D-boost, noise barometer.
 
 ## Keputusan
@@ -47,6 +48,7 @@
 - Main bareng: 2 pemain, dua arena kiri-kanan, kode room tanpa akun, sambungan langsung lewat PeerJS tanpa backend sendiri (2026-12-25).
 
 ## Langkah berikutnya
+- Pengait bola dan kubus: lebarkan ke 27,6 mm atau geser 5 mm keluar di Fusion, tambah bibir penahan ke hook CAD, lalu ekspor ulang (log 049).
 - Menambah arena: tulis layout berstatus `usulan` di `data/arenas.json`, pemilik menilai di `web/arena.html`, lalu ubah menjadi `acc`; jumlah dan daftar arena di `tests/arenas.test.js` ikut diperbarui.
 - Sesuaikan simulator dengan booklet v2.1: carrier maks 200 g, payload dilepas satu per satu, aturan ganti baterai (log 045).
 - Main bareng: pemilik mencoba dengan teman di dua laptop dan dua jaringan; laporkan jeda jaringan (kanan atas) dan kelancaran gambar.

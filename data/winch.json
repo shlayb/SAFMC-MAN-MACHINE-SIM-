@@ -2,7 +2,7 @@
   "meta": {
     "status": "Mesin penarik 12 beanbag + unit terbang (drone, corong, 6 servo, 6 hook). Geometri dari ARENA V3 milik pemilik; massa unit, gesekan, dan redaman masih ESTIMASI dan boleh diganti langsung di sini tanpa ubah kode.",
     "scope": "Tiga mesin: pantry (beanbag), ice cream maker (bola foam), oven (kubus). BASE, TOP BASE, corong, dan hook sama; rail dan carrier berbeda. Bagian machine dan carrier di bawah = pantry; dua mesin lain ada di stations.",
-    "frame": "Kerangka mesin: origin di pusat pantry pada lantai, z ke atas, diputar machine_yaw_deg terhadap denah arena (x timur, y utara). Kerangka unit: sumbu CAD, z ke atas, origin 140 mm di atas lantai saat parkir.",
+    "frame": "Kerangka mesin: origin di pusat pantry pada lantai, z ke atas, diputar machine_yaw_deg terhadap denah arena (x timur, y utara). Kerangka unit: sumbu CAD, z ke atas, origin 160 mm di atas lantai saat parkir.",
     "rule_note": "Izin memakai mesin di pickup zone belum tertulis jelas di booklet v1.0; perlu ditanyakan ke panitia."
   },
 
@@ -28,20 +28,23 @@
       "start_key": { "value": "ice_cream_maker_foam_balls", "source": "keputusan", "ref": "titik awal rail diambil dari data/arena.json" },
       "zone": { "value": "pickup_ice_cream_maker", "source": "aturan" },
       "machine_yaw_deg": { "value": 30, "source": "estimasi", "ref": "Usulan desain: hook jatuh tepat di arah keenam bola, jadi semua rail radial dan sama panjang" },
-      "rail_offset_mm": { "value": 44, "source": "estimasi", "ref": "Usulan desain: rail di samping bola; klip slider (tinggi 19 mm) tidak menyentuh bola" },
-      "rail_side": { "value": "right", "source": "estimasi", "ref": "Usulan desain: sisi rail dilihat dari pusat ke luar; kaki rail jatuh di dekat lubang rail BASE yang sudah ada" },
+      "rail_offset_mm": { "value": 42, "source": "keputusan", "ref": "Fusion Arena Ice Cream: rail 42 mm di samping bola" },
+      "rail_side": { "value": "left", "source": "keputusan", "ref": "Fusion Arena Ice Cream: sisi rail dilihat dari pusat ke luar" },
+      "loop_mm": { "value": { "x": 101, "y": 0, "a": 18, "b": 12, "wall": 2.4, "h": 5, "z": 85.5 }, "source": "keputusan", "ref": "Fusion Arena Ice Cream: pengait oval saat slider mentok, sumbu carrier" },
+      "rope_tie_mm": { "value": [118, 33.1, 10.9], "source": "keputusan", "ref": "Fusion: lubang tali 2 mm di slider depan saat mentok, sumbu rail" },
       "carrier": {
-        "mass_kg": { "value": 0.018, "source": "estimasi", "ref": "PETG dinding 1,2 mm, BELUM DICETAK; batas booklet 0,25 kg" },
-        "payload_center_mm": { "value": [170, 0, 46.5], "source": "estimasi", "ref": "Usulan desain. Sumbu carrier: x radial sepanjang hook, origin di poros mesin, saat slider mentok" },
-        "com_mm": { "value": [164, 0, 47], "source": "estimasi", "ref": "titik berat bola + carrier" },
+        "mass_kg": { "value": 0.0715, "source": "estimasi", "ref": "volume CAD (mangkuk 50,0 + lengan 4,2 cm3) x PETG 1,27 dianggap padat + 2 baut M3x16; batas atas, BELUM DITIMBANG" },
+        "payload_center_mm": { "value": [207, 0, 49.6], "source": "keputusan", "ref": "Fusion Arena Ice Cream: 750 - 543 mm. Sumbu carrier: x radial sepanjang hook, origin di poros mesin, saat slider mentok" },
+        "com_mm": { "value": [189.4, 0, 43], "source": "estimasi", "ref": "titik berat bola + mangkuk + lengan + baut dari volume CAD" },
+        "inertia_box_mm": { "value": [118, 93, 90], "source": "estimasi", "ref": "balok setara untuk inersia: mangkuk + bola, ditambah lengan pengait" },
         "shape": { "value": "ball", "source": "aturan" },
         "size_mm": { "value": 92, "source": "estimasi", "ref": "bola 90 mm + dinding" },
-        "tray_mm": { "value": 72, "source": "estimasi", "ref": "alas persegi supaya bola tidak menggelinding setelah jatuh" },
+        "tray_mm": { "value": 72, "source": "estimasi", "ref": "alas mangkuk, disederhanakan jadi persegi" },
         "floor_damping_ns_m": { "value": 3.8, "source": "estimasi", "ref": "setara restitusi 0,52 bola foam di src/world/payload.js" }
       },
       "release": {
-        "altitude_m": { "value": 0.38, "source": "estimasi", "ref": "tinggi origin unit saat melepas; lebih rendah = lebih sedikit terguling" },
-        "landing_offset_mm": { "value": [130, 75], "source": "estimasi", "ref": "titik bidik terhadap poros unit [radial sepanjang hook, samping]. Di simulasi bola berhenti di dua kelompok, sekitar (210, -70) dan (50, 220); ini titik tengahnya. Perlu uji jatuh nyata." }
+        "altitude_m": { "value": 0.4, "source": "estimasi", "ref": "tinggi origin unit saat melepas; lebih rendah = lebih sedikit terguling" },
+        "landing_offset_mm": { "value": [138, 90], "source": "estimasi", "ref": "titik bidik terhadap poros unit [radial sepanjang hook, samping]. Di simulasi bola berhenti di dua kelompok, sekitar (230, 33) dan (46, 147); ini titik tengahnya. Perlu uji jatuh nyata." }
       }
     },
     "oven": {
@@ -49,20 +52,31 @@
       "start_key": { "value": "oven_cubes", "source": "keputusan", "ref": "titik awal rail diambil dari data/arena.json" },
       "zone": { "value": "pickup_oven", "source": "aturan" },
       "machine_yaw_deg": { "value": 0, "source": "estimasi", "ref": "Usulan desain: dua hook segaris dengan kubus tengah; empat rail sudut miring simetris" },
-      "rail_offset_mm": { "value": 41, "source": "estimasi", "ref": "Usulan desain: klip slider di samping keranjang 64 mm" },
-      "rail_side": { "value": "outer", "source": "estimasi", "ref": "Usulan desain: rail sudut di sisi kubus tengah supaya kakinya dekat lubang rail BASE" },
+      "rail_offset_mm": { "value": 42, "source": "keputusan", "ref": "Fusion Arena Brownies: rail 42 mm di samping kubus" },
+      "rail_side": { "value": "outer", "source": "keputusan", "ref": "Fusion Arena Brownies: rail sudut di sisi kubus tengah" },
+      "loop_mm": { "value": { "x": 102, "y": 0, "a": 18, "b": 12, "wall": 2.4, "h": 5, "z": 85.5 }, "source": "keputusan", "ref": "Fusion Arena Brownies: pengait oval saat slider mentok, sumbu carrier" },
+      "rope_tie_mm": { "value": [145, -33.1, 10.9], "source": "keputusan", "ref": "Fusion: lubang tali 2 mm di slider depan saat mentok, sumbu rail; rail tengah" },
       "carrier": {
-        "mass_kg": { "value": 0.014, "source": "estimasi", "ref": "PETG dinding 1,2 mm, BELUM DICETAK; batas booklet 0,25 kg" },
-        "payload_center_mm": { "value": [160, 0, 31.5], "source": "estimasi", "ref": "Usulan desain, sumbu seperti mesin bola" },
-        "com_mm": { "value": [152, 0, 35], "source": "estimasi", "ref": "titik berat kubus + carrier" },
+        "mass_kg": { "value": 0.057, "source": "estimasi", "ref": "volume CAD (kotak 37,3 + lengan 5,3-5,7 cm3) x PETG 1,27 dianggap padat + 2 baut M3x16; batas atas, BELUM DITIMBANG" },
+        "payload_center_mm": { "value": [234, 0, 39.2], "source": "keputusan", "ref": "Fusion Arena Brownies, rail tengah: 750 - 516 mm; sumbu seperti mesin bola" },
+        "com_mm": { "value": [216.3, 0, 42.7], "source": "estimasi", "ref": "titik berat kubus + kotak + lengan + baut dari volume CAD" },
+        "inertia_box_mm": { "value": [110, 70, 80], "source": "estimasi", "ref": "balok setara untuk inersia: kotak + kubus, ditambah lengan pengait" },
         "shape": { "value": "cube", "source": "aturan" },
-        "size_mm": { "value": 63, "source": "estimasi", "ref": "kubus 60 mm + dinding" },
-        "tray_mm": { "value": 63, "source": "estimasi" },
+        "size_mm": { "value": 64, "source": "keputusan", "ref": "Fusion Arena Brownies: lebar kotak 64,4 mm" },
+        "tray_mm": { "value": 64, "source": "keputusan" },
         "floor_damping_ns_m": { "value": 7.8, "source": "estimasi", "ref": "setara restitusi 0,18 kubus di src/world/payload.js" }
       },
+      "corner": {
+        "note": "Empat kubus sudut meluncur lurus 45 derajat (847 mm), tetapi hooknya 15 derajat dari situ. Karena itu kubus berhenti di samping garis hook dan terputar 15 derajat. Nilai untuk rail di kiri garis hook (dilihat ke luar); rail kanan memakai cerminannya.",
+        "payload_center_mm": { "value": [206.7, 55.4, 39.2], "source": "keputusan", "ref": "Fusion Arena Brownies: kubus sudut saat Rail 45 di batas 846,66 mm" },
+        "payload_yaw_deg": { "value": 15, "source": "keputusan", "ref": "rail 45 derajat dikurangi hook 30 derajat" },
+        "com_mm": { "value": [190.7, 50.2, 42.7], "source": "estimasi", "ref": "titik berat dari volume CAD" },
+        "rope_tie_mm": { "value": [125, 33.1, 10.9], "source": "keputusan", "ref": "Fusion: lubang tali slider depan rail sudut" },
+        "landing_offset_mm": { "value": [121, -5], "source": "estimasi", "ref": "titik bidik, rata-rata 12 jatuh kubus sudut di simulasi" }
+      },
       "release": {
-        "altitude_m": { "value": 0.38, "source": "estimasi", "ref": "seperti mesin bola" },
-        "landing_offset_mm": { "value": [150, -50], "source": "estimasi", "ref": "titik bidik, tengah sebaran jatuh kubus di simulasi" }
+        "altitude_m": { "value": 0.4, "source": "estimasi", "ref": "seperti mesin bola" },
+        "landing_offset_mm": { "value": [93, 18], "source": "estimasi", "ref": "titik bidik, rata-rata 6 jatuh kubus tengah di simulasi" }
       }
     }
   },
@@ -77,13 +91,13 @@
     "inertia_kgm2": { "value": [0.007, 0.007, 0.011], "source": "estimasi", "ref": "sumbu FRD, belum diukur" },
     "cda_m2": { "value": [0.018, 0.018, 0.025], "source": "estimasi", "ref": "Luas hambat udara sumbu FRD: frame + corong segi enam (apotema 69 mm, tinggi 90 mm) + hook. Belum diukur; drag rotor terpisah di src/data/synthetic.js" },
     "cad_forward_deg": { "value": -90, "source": "estimasi", "ref": "Arah hidung drone pada sumbu CAD. -90 = sisi -y, karena XT60 ada di sisi +y (belakang). Konfirmasi pemilik." },
-    "parked_height_mm": { "value": 140, "source": "keputusan", "ref": "tinggi origin unit saat corong menutup TOP BASE" },
-    "gear_height_mm": { "value": 106, "source": "estimasi", "ref": "origin ke bibir bawah corong (140 - 34 mm): tinggi origin saat mendarat di lantai datar" }
+    "parked_height_mm": { "value": 160, "source": "keputusan", "ref": "tinggi origin unit saat corong menutup TOP BASE; CORONG terbaru 20 mm lebih tinggi (puncak 144 mm), jadi drone dan origin ikut naik dari 140" },
+    "gear_height_mm": { "value": 126, "source": "estimasi", "ref": "origin ke bibir bawah corong (160 - 34 mm): tinggi origin saat mendarat di lantai datar" }
   },
 
   "dock": {
     "top_base_mm": { "value": [34, 121, 65, 23.9], "source": "keputusan", "ref": "ARENA V3, kerucut segi enam TOP BASE: z bawah, z atas, apotema bawah, apotema atas" },
-    "shell_mm": { "value": [34, 124, 69.3, 26], "source": "keputusan", "ref": "ARENA V3, corong unit pada posisi parkir: z bawah, z atas, apotema bawah, apotema atas" },
+    "shell_mm": { "value": [34, 124, 69.3, 26], "source": "keputusan", "ref": "ARENA V3, bagian miring corong unit pada posisi parkir: z bawah, z atas, apotema bawah, apotema atas. Leher tegaknya (sampai z 144) tidak ikut kontak" },
     "note": "Corong memandu unit ke tengah: simpangan maksimum yang masih tertangkap = apotema bibir corong - apotema puncak TOP BASE (sekitar 45 mm)."
   },
 
@@ -106,6 +120,7 @@
     "lip_radius_mm": { "value": 1.2, "source": "keputusan" },
     "servo_up_deg": { "value": 0, "source": "keputusan", "ref": "hook menghadap ke atas" },
     "nose_window_deg": { "value": [-6, 6], "source": "uji", "ref": "uji simulasi sesi 031, bukan alat asli: 6 dari 6 hijau dan merah pada -7 sampai +7 derajat, dikurangi 1; bola dan kubus -6 sampai +6" },
+    "nose_window_station_deg": { "value": 5, "source": "uji", "ref": "uji simulasi sesi 049: pengait bola dan kubus dari CAD lebih sempit (24 mm); 6 dari 6 sampai 5 derajat, 3-4 dari 6 pada 6 derajat dengan geser 3,5 mm" },
     "servo_open_deg": { "value": 125, "source": "keputusan", "ref": "putaran untuk melepas" },
     "servo_speed_dps": { "value": 300, "source": "estimasi", "ref": "kecepatan servo mikro berbeban ringan" },
     "open_hold_s": { "value": 1.4, "source": "estimasi", "ref": "hook dibiarkan terbuka selama ini lalu kembali ke 0" }

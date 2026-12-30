@@ -14,6 +14,7 @@ import { FlightController } from '../src/control/controller.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
 const arena = load('arena'), missionCfg = load('mission'), winch = load('winch');
+const PARKED = winch.flying_unit.parked_height_mm.value / 1000, GEAR = winch.flying_unit.gear_height_mm.value / 1000;
 const near = (a, b, tol, msg = '') => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tol, `${msg} [${a}] != [${b}]`));
 const yawQ = (deg) => [Math.cos((deg * Math.PI) / 360), 0, 0, Math.sin((deg * Math.PI) / 360)];
 const WEST = yawQ(-90);
@@ -135,7 +136,7 @@ function release({ dx = 0, dy = 0, z = 0.26, yaw = -90, throttle = 0, seconds = 
 test('dok: corong memandu simpangan 3,5 cm dan 10 derajat sampai duduk rata', () => {
   const r = release({ dx: 0.035, yaw: -80 });
   assert.equal(r.eng.winch.docked?.id, 'pantry');
-  assert.ok(Math.abs(r.z - 0.14) < 0.002 && r.tilt < 0.5, `z ${r.z}, miring ${r.tilt}`);
+  assert.ok(Math.abs(r.z - PARKED) < 0.002 && r.tilt < 0.5, `z ${r.z}, miring ${r.tilt}`);
   assert.ok(r.off < r.eng.winch.pantry.funnel.gap + 0.001, 'terpusat sebatas celah corong');
   // celah segi enam 3,5 mm pada apotema 65 mm menyisakan kebebasan putar 6 derajat
   assert.ok(Math.abs(r.yaw + 90) < 6.5, `yaw ${r.yaw}`);
@@ -145,7 +146,7 @@ test('dok: corong memandu simpangan 3,5 cm dan 10 derajat sampai duduk rata', ()
 test('dok meleset 7 cm: bertumpu di satu sisi, jadi terguling dan tidak berdiri di ujung TOP BASE', () => {
   for (const [dx, dy] of [[0.07, 0], [-0.07, 0], [0.05, -0.05]]) {
     for (const throttle of [0, 0.08]) { // motor mati, dan motor menyala di throttle terbawah
-      const r = release({ dx, dy, z: 0.235, throttle, armed: throttle > 0 });
+      const r = release({ dx, dy, z: PARKED + 0.095, throttle, armed: throttle > 0 });
       assert.ok(r.tilt > 40, `geser ${dx},${dy} throttle ${throttle}: miring hanya ${r.tilt.toFixed(1)}`);
       assert.equal(r.eng.winch.docked, null);
       assert.equal(r.crashes, 1, 'satu jatuh = satu kejadian');
@@ -157,23 +158,23 @@ test('dok meleset 7 cm: bertumpu di satu sisi, jadi terguling dan tidak berdiri 
 test('dok: dari arah mana pun unit tidak pernah diam tegak di ujung TOP BASE', () => {
   // di beberapa arah unit miring lalu merosot masuk ke corong, di arah lain terguling; yang tidak boleh adalah berdiri
   for (const deg of [0, 45, 90, 135, 225, 300]) {
-    const a = (deg * Math.PI) / 180, r = release({ dx: 0.07 * Math.cos(a), dy: 0.07 * Math.sin(a), z: 0.235, seconds: 2.5 });
+    const a = (deg * Math.PI) / 180, r = release({ dx: 0.07 * Math.cos(a), dy: 0.07 * Math.sin(a), z: PARKED + 0.095, seconds: 2.5 });
     assert.ok(r.eng.winch.docked !== null || r.tilt > 40, `arah ${deg}: z ${r.z.toFixed(3)} miring ${r.tilt.toFixed(1)}`);
   }
 });
 
 test('lantai datar: berdiri rata di bibir corong, gaya tumpu = berat, dan tidak menambah energi', () => {
   const r = release({ at: [6, 7], z: 0.3 });
-  assert.ok(Math.abs(r.z - 0.106) < 0.002 && r.tilt < 0.2 && r.speed < 0.005);
+  assert.ok(Math.abs(r.z - GEAR) < 0.002 && r.tilt < 0.2 && r.speed < 0.005);
   assert.equal(r.crashes, 0);
   const { force, moment } = r.eng.externalLoad, W = winch.flying_unit.mass_kg.value * 9.80665;
   near(force, [0, 0, -W], 0.03 * W, 'gaya lantai ke atas');
   near(moment, [0, 0, 0], 0.02);
-  assert.ok(r.maxSpeed <= Math.sqrt(2 * 9.80665 * 0.194) + 0.02, `laju maksimum ${r.maxSpeed}`);
+  assert.ok(r.maxSpeed <= Math.sqrt(2 * 9.80665 * (0.3 - GEAR)) + 0.02, `laju maksimum ${r.maxSpeed}`);
 });
 
 test('setelah terguling di pantry, drone yang sama bisa kembali ke Launchpad; di luar pantry tidak [S-04]', () => {
-  const { eng } = release({ dx: 0.07, z: 0.235 });
+  const { eng } = release({ dx: 0.07, z: PARKED + 0.095 });
   assert.equal(eng.unitDown, true);
   assert.deepEqual([eng.recoverDrone().ok, eng.activeDrone, eng.unitDown], [true, 0, false]);
   assert.equal(eng.recoverDrone().ok, false, 'hanya bila sedang jatuh');
@@ -188,13 +189,13 @@ test('motor: hanya menarik saat parkir, 585 mm dalam ~5,9 s, satu warna dulu', (
   const { eng, go } = driver();
   go([10, 2.5, 0.30], 0.2, { pickup: true, preferredPickupType: 'green_beanbag' });
   assert.equal(eng.winch.pantry.motor, 0, 'belum parkir: motor diam');
-  go([10, 2.5, 0.139], 0.5);
-  go([10, 2.5, 0.139], 0.1);
+  go([10, 2.5, PARKED - 0.001], 0.5);
+  go([10, 2.5, PARKED - 0.001], 0.1);
   assert.equal(eng.winch.pantry.docked, true);
-  go([10, 2.5, 0.139], 3, { pickup: true, preferredPickupType: 'green_beanbag' });
+  go([10, 2.5, PARKED - 0.001], 3, { pickup: true, preferredPickupType: 'green_beanbag' });
   assert.equal(eng.winch.pantry.motor, 1, 'hijau = CW');
   assert.equal(eng.winch.pantry.pull('red_beanbag').ok, false, 'merah menunggu hijau diangkat');
-  go([10, 2.5, 0.139], 3.1, { pickup: true, preferredPickupType: 'green_beanbag' });
+  go([10, 2.5, PARKED - 0.001], 3.1, { pickup: true, preferredPickupType: 'green_beanbag' });
   assert.equal(eng.winch.pantry.readyGroup(), 1);
   assert.equal(eng.winch.pantry.progress('red_beanbag'), 0);
   assert.equal(eng.carried.length, 0, 'belum terkait sebelum drone naik');
@@ -203,8 +204,8 @@ test('motor: hanya menarik saat parkir, 585 mm dalam ~5,9 s, satu warna dulu', (
 for (const type of ['green_beanbag', 'red_beanbag']) {
   test(`pengaitan ${type}: 6 sekaligus, reaksi = berat payload, lepas lewat servo`, () => {
     const { eng, go, pos } = driver();
-    go([10, 2.5, 0.13], 0.5);
-    go([10, 2.5, 0.139], 6.1, { pickup: true, preferredPickupType: type });
+    go([10, 2.5, PARKED - 0.01], 0.5);
+    go([10, 2.5, PARKED - 0.001], 6.1, { pickup: true, preferredPickupType: type });
     go([10, 2.5, 0.75], 2.2);
     assert.equal(eng.carried.length, 6);
     assert.ok(eng.carried.every((p) => p.type === type && p.external));
@@ -248,8 +249,8 @@ for (const type of ['green_beanbag', 'red_beanbag']) {
 for (const type of ['green_beanbag', 'red_beanbag']) test(`pengaitan tetap 6 ${type} saat hidung meleset 6 derajat, atau 3,5 mm dan 4 derajat`, () => {
   for (const [yaw, dx] of [[-84, 0], [-96, 0], [-86, 0.0035], [-94, -0.0035]]) {
     const { eng, go } = driver({ q: yawQ(yaw) });
-    go([10 + dx, 2.5, 0.13], 0.5);
-    go([10 + dx, 2.5, 0.139], 6.1, { pickup: true, preferredPickupType: type });
+    go([10 + dx, 2.5, PARKED - 0.01], 0.5);
+    go([10 + dx, 2.5, PARKED - 0.001], 6.1, { pickup: true, preferredPickupType: type });
     go([10 + dx, 2.5, 0.75], 2.2);
     assert.equal(eng.carried.length, 6, `yaw ${yaw}`);
   }
@@ -284,9 +285,9 @@ const STATIONS = [
 /** Parkir, tarik, lalu naik di satu mesin. */
 function pickAt(s, unlocked, extra = {}) {
   const d = driver({ q: s.q, start: [...s.at, 0.3], prep: (e) => s.unlock(e, unlocked) });
-  d.go([...s.at, 0.13], 0.5);
-  d.go([...s.at, 0.139], 6.4, { pickup: true, ...extra });
-  d.go([...s.at, 0.139], 0.2);
+  d.go([...s.at, PARKED - 0.01], 0.5);
+  d.go([...s.at, PARKED - 0.001], 6.4, { pickup: true, ...extra });
+  d.go([...s.at, PARKED - 0.001], 0.2);
   d.go([...s.at, 0.75], 2.2);
   return d;
 }
@@ -296,7 +297,7 @@ test('rail bola dan kubus: ujung luar tepat di titik booklet, enam hook berbeda,
   const items = (key, type) => arena.payload_start[key].items.map((it) => ({ type, pos: it.pos }));
   for (const [id, key, type] of [['ice_cream_maker', 'ice_cream_maker_foam_balls', 'foam_ball'], ['oven', 'oven_cubes', 'cube_beanbag']]) {
     const st = w.stations.find((s) => s.id === id);
-    assert.equal(new Set(st.matchField(items(key, type), 0.012)).size, 6, 'titik berat <= 12 mm dari tanda silang');
+    assert.equal(new Set(st.matchField(items(key, type), 0.025)).size, 6, 'titik berat <= 25 mm dari tanda silang (lengan pengait menggesernya ke dalam)');
     assert.equal(new Set(st.rig.bodies.map((b) => ((b.k % 360) + 360) % 360)).size, 6);
     for (const b of st.rig.bodies) {
       assert.ok(Math.abs(b.travelMm - st.load.turnRad * b.rho) < 1e-6, 'mentok pada putaran yang sama');
@@ -306,7 +307,7 @@ test('rail bola dan kubus: ujung luar tepat di titik booklet, enam hook berbeda,
     }
   }
   const oven = w.stations.find((s) => s.id === 'oven').rig.bodies;
-  assert.deepEqual([...new Set(oven.map((b) => Math.round(b.coreMm)))].sort(), [30, 47], 'dua ukuran ring');
+  assert.deepEqual([...new Set(oven.map((b) => Math.round(b.coreMm)))].sort(), [30, 50], 'dua ukuran ring');
 });
 
 test('carrier bola dan kubus dalam batas booklet: 20 cm, 250 g, titik terendah <= 1 cm', () => {
@@ -364,7 +365,7 @@ test('tersangkut dengan motor menyala: pengendali menahan guling dengan motor; b
   const ctl = load('control'), fc = new FlightController(ctl), eng = new MissionEngine(arena, missionCfg, { winch }), cfg = makeCfg();
   cfg.mass = computeDynamicMass([flyingUnitItem(winch)], []);
   assert.equal(ctl.failsafe.airmode.type, 'THROTTLE_THRESHOLD', 'setelan drone: stabilisasi penuh walau throttle terbawah');
-  let x = initialState({ p: arenaToNed([10 - 0.085, 2.5, 0.232]), q: WEST });
+  let x = initialState({ p: arenaToNed([10 - 0.085, 2.5, PARKED + 0.092]), q: WEST });
   const force = [0, 0, 0, 0];
   const tilt = () => (Math.acos(Math.min(1, 1 - 2 * (x[7] ** 2 + x[8] ** 2))) * 180) / Math.PI;
   const fly = (seconds, throttle, arm, tally = false) => {
@@ -395,7 +396,7 @@ function flight() {
   const fc = new FlightController(load('control')), eng = new MissionEngine(arena, missionCfg, { winch }), cfg = makeCfg();
   fc.reset?.();
   cfg.mass = computeDynamicMass([flyingUnitItem(winch)], []);
-  const S = { eng, x: initialState({ p: arenaToNed([10.003, 2.5, 0.14]), q: WEST }) };
+  const S = { eng, x: initialState({ p: arenaToNed([10.003, 2.5, PARKED]), q: WEST }) };
   S.nose = (deg) => { const a = ((-90 + deg) * Math.PI) / 360; S.x[6] = Math.cos(a); S.x[7] = S.x[8] = 0; S.x[9] = Math.sin(a); };
   S.fly = (seconds, throttle, act = {}, stop = null) => {
     for (let i = 0; i < seconds / 5e-4 && !stop?.(); i++) {
@@ -429,7 +430,7 @@ for (const [type, g] of [['green_beanbag', 1], ['red_beanbag', -1]]) {
       S.nose(0);
       S.center(); // pilot meluruskan posisi sebelum turun
       assert.equal(st.noseSafe(st.noseError(-Math.PI / 2), g), true);
-      S.fly(5, 1200, {}, () => -S.x[2] < 0.24); // turun pelan, lalu gas rendah supaya benar-benar mendarat
+      S.fly(5, 1200, {}, () => -S.x[2] < PARKED + 0.1); // turun pelan, lalu gas rendah supaya benar-benar mendarat
       S.fly(2.5, 1000);
       assert.ok(S.eng.winch.docked);
       S.fly(6, 1700, {}, S.high);

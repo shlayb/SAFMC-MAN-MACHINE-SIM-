@@ -33,7 +33,7 @@ export const HUMAN_PILOT_ESTIMATE = {
   // Alur beanbag dengan mesin penarik (parkir di TOP BASE, kait 6 sekaligus)
   precisionGain: 0.5,         // gain posisi (1/s) saat hover presisi; lebih rendah = tanpa ayunan
   precisionBrakeMps2: 0.7,    // perlambatan saat mendekati tujuan; 1,4 membuat drone kelewatan dan bolak-balik (sesi 036)
-  dockHoverAltM: 0.42,        // hover di atas TOP BASE sebelum turun
+  dockHoverAltM: 0.44,        // hover di atas TOP BASE sebelum turun
   dockTolM: 0.03,             // salah posisi yang diterima sebelum turun (corong menangkap ~0,045 m)
   dockTolYawDeg: 2,           // salah arah hidung yang diterima; pengait aman sampai +-2 derajat (tests/winch.test.js)
   dockDescendMps: 0.22,       // laju turun ke dok
@@ -567,7 +567,7 @@ export class VirtualPilot {
       if (serve) {
         // yang dibidik ke pusat counter adalah tengah sebaran letak akhir payload (termasuk terguling), bukan pusat drone
         const h = mission.winch.servos.hooks[serve.b.hook], st = serve.st;
-        const R = st.frame.unitRotation(qTrue), [r, side] = st.station.release.landing_offset_mm.value.map((v) => v / 1000);
+        const R = st.frame.unitRotation(qTrue), [r, side] = serve.b.landingMm.map((v) => v / 1000);
         const ux = r * h.c - side * h.s, uy = r * h.s + side * h.c;
         const [n, e] = st.frame.vecToNed([R[0] * ux + R[1] * uy, R[3] * ux + R[4] * uy, 0]);
         goalXY = [goalXY[0] - e, goalXY[1] - n];
