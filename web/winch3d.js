@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Tampilan 3D tiga mesin penarik (pantry, ice cream maker, oven) dan unit terbang. Bentuk dari ARENA V3 (web/models/*.json, mm, Z ke atas);
+// Tampilan 3D tiga mesin penarik (pantry, ice cream maker, oven) dan unit terbang. Bentuk dari Fusion ARENA V3, Arena Ice Cream, dan Arena Brownies, lengkap dengan mur dan baut (web/models/*.json, Z ke atas);
 // posisi dibaca dari WinchSystem sehingga gambar dan fisika memakai angka yang sama.
 import * as THREE from 'three';
 import { buildGuard } from './guard3d.js';
@@ -73,6 +73,23 @@ const partGeometry = once(({ p, i }, smooth = false) => {
   o.computeVertexNormals();
   return o;
 });
+/** Bagian mesin-*.json dan unit-v3.json (0,1 mm, berindeks) -> geometri bersisi datar. */
+const cadGeometry = once(({ p, i }) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v) => v / 10), 3));
+  g.setIndex(i);
+  const o = g.toNonIndexed();
+  o.computeVertexNormals();
+  return o;
+});
+const colors = new Map();
+/** Mesh satu grup CAD. named: pengganti warna bernama ('kelompok', 'hook'). */
+const cadMeshes = (parts, named = {}) => (parts ?? []).map((q) => {
+  if (!named[q.color] && !colors.has(q.color)) colors.set(q.color, mat(q.color));
+  return new THREE.Mesh(cadGeometry(q), named[q.color] ?? colors.get(q.color));
+});
+const CAD_FILES = { pantry: 'mesin-pantry.json', ice_cream_maker: 'mesin-es-krim.json', oven: 'mesin-oven.json' };
+const UNIT_Z = 156; // muka bawah lengan drone di atas lantai saat parkir (mm), Fusion ARENA V3
 // Dudukan motor pada frame drone (mm): poros di (+-92, +-77), muka atas lengan z = 6, pola baut miring 5 derajat
 const MOTOR = { x: 92, y: 77, armTop: 6, foot: 6.02, propSeat: 12.2, propR: 65.1 };
 
@@ -163,8 +180,10 @@ function buildStationCarrier(cfg, st) {
 
 /** Satu mesin: BASE, TOP BASE, spool, rail, slider, tali, dan carrier. */
 class MachineVisual {
-  constructor(st, cfg, scene) {
+  /** cad: grup dari mesin-*.json, atau null selama belum dimuat (bentuk pengganti). */
+  constructor(st, cfg, scene, cad = null) {
     this.st = st;
+    this.cfg = cfg;
     this.group = new THREE.Group(); // sumbu mesin (mm, Z atas)
     this.group.scale.setScalar(0.001);
     this.bags = new THREE.Group();
@@ -176,6 +195,7 @@ class MachineVisual {
     this.hub = []; // bagian di pusat yang bisa kena laser
     this.railMeshes = [];
     const m = this.group;
+    if (cad) { this.buildCad(cad); return; }
     const rimOf = (b) => Math.max(20.5, b.woundMm + 0.8);
     const layout = this.pantry ? [[-1, 10, C.spoolB], [1, 26, C.spoolA]] : [[1, 26, st.id === 'oven' ? C.spoolC : C.spoolD]];
     for (const [g, z, mt] of layout) {
@@ -215,6 +235,60 @@ class MachineVisual {
     });
   }
 
+  /** Mesin dari CAD: bagian diam, spool yang berputar, slider di rail, dan carrier yang bisa terbang. */
+  buildCad(cad) {
+    const { st, group: m } = this, first = this.pantry ? { 1: 'spool', '-1': 'spool-merah' } : { 1: 'spool' };
+    this.hub.push(...cadMeshes(cad.pusat));
+    this.levers = [cadMeshes(cad['tuas-bebas']), cadMeshes(cad['tuas-tekan'])];
+    m.add(...this.hub, ...cadMeshes(cad.diam), ...this.levers.flat());
+    for (const [g, name] of Object.entries(first)) {
+      this.spools[g] = new THREE.Group();
+      this.spools[g].add(...cadMeshes(cad[name]));
+      m.add(this.spools[g]);
+    }
+    const proto = this.pantry ? buildCarrier(this.cfg) : null;
+    st.rig.bodies.forEach((b, i) => {
+      const q = new THREE.Group(), sled = new THREE.Group(), k = b.dirDeg * RAD, o = new THREE.Group();
+      q.rotation.z = k;
+      q.add(sled);
+      m.add(q);
+      let c, tie, side;
+      if (this.pantry) {
+        const r1 = this.cfg.machine.slider_end_mm.value, z = b.g > 0 ? 13 : 12;
+        sled.add(...cadMeshes(cad.slider, { kelompok: b.g > 0 ? C.sledA : C.sledB }));
+        sled.scale.y = side = -b.g;
+        sled.position.x = r1;
+        tie = [r1, -5 * b.g, z];
+        c = proto.clone();
+        c.getObjectByName('bag').material = b.g > 0 ? C.bagA : C.bagB;
+        c.scale.set(0.001, 0.001 * side, 0.001);
+        c.position.set((r1 - b.com[0]) / 1000, -b.com[1] / 1000, -b.com[2] / 1000);
+        side *= 13.4;
+      } else {
+        sled.add(...cadMeshes(cad[`slider-${b.variant}`]));
+        tie = b.ropeTieMm;
+        side = 42 * Math.sign(tie[1]);
+        c = new THREE.Group();
+        c.add(...cadMeshes(cad[`carrier-${b.variant}`]));
+        c.scale.setScalar(0.001);
+        c.position.set(-b.com[0] / 1000, -b.com[1] / 1000, -b.com[2] / 1000);
+      }
+      // rail sudah ada di bagian diam; batang tak terlihat ini hanya sasaran laser
+      const rail = rod([90, side, 12.5], [b.travelMm + 230, side, 12.5], 3.9, C.rail);
+      rail.visible = false;
+      this.railMeshes.push(rail);
+      q.add(rail);
+      const t = (this.pantry ? (i % 6) * 60 * RAD : Math.atan2(tie[1], tie[0]) + k), z0 = this.pantry ? (b.g > 0 ? 31 : 16) : 31, x0 = sled.position.x;
+      const e = this.addRope(b, new THREE.Vector3(21 * Math.cos(t), 21 * Math.sin(t), z0),
+        (left) => [(tie[0] + left) * Math.cos(k) - tie[1] * Math.sin(k), (tie[0] + left) * Math.sin(k) + tie[1] * Math.cos(k), tie[2]]);
+      e.sled = sled;
+      e.move = (left) => { sled.position.x = x0 + left; };
+      o.add(c);
+      this.bags.add(o);
+      this.items.push(o);
+    });
+  }
+
   addRope(b, from, start) {
     const rope = new THREE.Mesh(unitRod, C.string);
     this.group.add(rope);
@@ -237,7 +311,6 @@ class MachineVisual {
       (left) => { const r = r1 + left; return [r * Math.cos(k) - y * Math.sin(k), r * Math.sin(k) + y * Math.cos(k), z]; });
     e.sled = sled;
     e.move = (left) => { sled.position.x = r1 + left; };
-    e.cad = true;
   }
 
   /** Rail lurus searah gerak payload, digeser ke samping; sepatu menyambungkannya ke lubang rail BASE terdekat. */
@@ -280,19 +353,16 @@ class MachineVisual {
     e.move = (left) => sled.position.set(hub * Math.cos(h) + ux * left, hub * Math.sin(h) + uy * left, 0);
   }
 
-  addCad(base, top, sled) {
-    const parts = [new THREE.Mesh(base, C.house), new THREE.Mesh(top, C.house)];
-    this.hub.push(...parts);
-    this.group.add(...parts);
-    for (const r of this.rails) if (r.cad) r.sled.add(new THREE.Mesh(sled, r.b.g > 0 ? C.sledA : C.sledB));
-  }
-
   sync() {
     const st = this.st, yaw = st.frame.yawDeg * RAD, c = Math.cos(yaw), s = Math.sin(yaw), Rm = [c, -s, 0, s, c, 0, 0, 0, 1];
     const [cx, cy] = st.frame.center;
     this.group.position.set(...arenaToThree([cx, cy, 0]));
     this.group.quaternion.set(...zUpQuatThree(Rm));
     for (const g of st.groups) this.spools[g].rotation.z = -g * st.turned[g];
+    if (this.levers) { // limit switch tertekan saat slider mentok
+      const hit = st.turned[1] >= st.load.turnRad - 1e-6;
+      this.levers.forEach((l, i) => l.forEach((o) => { o.visible = hit === (i === 1); }));
+    }
     st.rig.bodies.forEach((b, i) => {
       const r = this.rails[i], left = b.travelMm - Math.min(b.travelMm, st.turned[b.g] * b.rho);
       r.move(left);
@@ -313,7 +383,8 @@ export class WinchVisuals {
     this.scene = scene;
     this.cfg = cfg;
     this.machines = [];
-    this.cad = null;
+    this.cad = {};
+    this.winch = null;
     this.unit = new THREE.Group(); // sumbu CAD unit (mm, Z atas), origin = origin unit
     this.unit.scale.setScalar(0.001);
     // CAD (Z atas, hidung pada cadForward) -> badan Three (hidung -z, atas +y)
@@ -330,8 +401,8 @@ export class WinchVisuals {
   /** Bangun ulang mesin sesuai WinchSystem misi (null = tidak ada mesin). */
   attach(winch) {
     for (const m of this.machines) m.dispose(this.scene);
-    this.machines = winch ? winch.stations.map((st) => new MachineVisual(st, this.cfg, this.scene)) : [];
-    if (this.cad) for (const m of this.machines) m.addCad(...this.cad);
+    this.winch = winch;
+    this.machines = winch ? winch.stations.map((st) => new MachineVisual(st, this.cfg, this.scene, this.cad[st.id])) : [];
     this.unit.visible = winch !== null;
     this.dot.visible = false;
     this.shade();
@@ -340,7 +411,7 @@ export class WinchVisuals {
   buildUnit() {
     // Motor dan prop: bagian diam (g) dan berputar (b); bentuknya diisi loadModels dari motor-prop.json.
     // s = arah putar terhadap +z: M1 dan M4 searah jarum jam (-1), M2 dan M3 sebaliknya (+1).
-    const bodyZ = 136 - this.cfg.flying_unit.parked_height_mm.value;
+    const bodyZ = UNIT_Z - this.cfg.flying_unit.parked_height_mm.value;
     this.guard = buildGuard();
     this.guard.position.z = bodyZ;
     this.unit.add(this.guard);
@@ -409,28 +480,31 @@ export class WinchVisuals {
 
   /** Muat bentuk CAD; simulasi tetap jalan bila gagal (hanya bentuk pengganti yang tampil). */
   async loadModels(base = './models/') {
-    const [a, r, mp] = await Promise.all(['arena-v3.json', 'rakit-v3.json', 'motor-prop.json'].map((f) => loadJson(base + f)));
+    const ids = Object.keys(CAD_FILES);
+    const [u, r, mp, ...cads] = await Promise.all(['unit-v3.json', 'rakit-v3.json', 'motor-prop.json', ...ids.map((id) => CAD_FILES[id])].map((f) => loadJson(base + f)));
     const origin = this.cfg.flying_unit.parked_height_mm.value;
-    this.cad = [facesToGeometry(a.base), facesToGeometry(a.top), facesToGeometry(a.sled)];
-    for (const m of this.machines) m.addCad(...this.cad);
+    ids.forEach((id, i) => { this.cad[id] = cads[i].groups; });
+    if (this.winch) this.attach(this.winch);
 
-    const cone = new THREE.Mesh(facesToGeometry(a.cor), C.house);
+    // corong, papan ESP32-C3 dengan spacernya, dan semua baut unit
+    const cone = new THREE.Group();
+    cone.add(...cadMeshes(u.groups.unit), ...cadMeshes(u.groups.papan));
     cone.position.z = -origin;
     this.unit.add(cone);
-    const servoG = facesToGeometry(r.servo), hookG = facesToGeometry(r.hook);
+    const servoG = facesToGeometry(r.servo);
     const [ax, az] = this.cfg.hook.axis_mm.value;
     for (let i = 0; i < 6; i++) {
       const t = (this.cfg.hook.first_azimuth_deg.value + 60 * i) * RAD, c = Math.cos(t), s = Math.sin(t);
       const q = new THREE.Group(), h = new THREE.Group();
       q.matrixAutoUpdate = false;
       q.matrix.set(0, -s, c, ax * c, 0, c, s, ax * s, -1, 0, 0, az - origin, 0, 0, 0, 1);
-      h.add(new THREE.Mesh(hookG, C.hook), box(6.8, 7.6, 2.4, -12.6, 0, 11.6, C.lip));
+      h.add(...cadMeshes(u.groups.hook, { hook: C.hook }), box(6.8, 7.6, 2.4, -12.6, 0, 11.6, C.lip));
       q.add(new THREE.Mesh(servoG, C.servo), h);
       this.unit.add(q);
       this.hooks.push(h);
     }
     const body = new THREE.Group();
-    body.position.z = 136 - origin;
+    body.position.z = UNIT_Z - origin;
     for (const [name, faces] of Object.entries(r.drone)) {
       const g = facesToGeometry(faces), m = PART[name] ?? PART.mount;
       const put = (fn) => { const o = new THREE.Mesh(g, m); fn?.(o); body.add(o); };

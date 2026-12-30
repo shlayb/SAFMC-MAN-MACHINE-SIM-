@@ -1,5 +1,7 @@
 # Mesin penarik payload
 Tiga mesin memakai BASE, TOP BASE, corong, spool, dan 6 hook servo yang sama. Yang berbeda hanya rail, slider, dan carrier.
+> **Sejak sesi 049** mesin bola dan kubus mengikuti CAD Fusion pemilik (Arena Ice Cream, Arena Brownies). Angka rail, carrier, dan ring bola/kubus di bawah adalah usulan lama (sesi 023); yang berlaku ada di `data/winch.json` dan `progress/049`.
+
 Sumber angka: `data/winch.json`. Bagian bola dan kubus adalah **usulan desain**, belum dibuat atau diuji nyata.
 
 | | Pantry | Ice cream maker | Oven |

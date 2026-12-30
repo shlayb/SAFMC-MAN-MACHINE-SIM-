@@ -10,6 +10,7 @@ import { arenaToNed, closestPointOnSegment2D, segmentsIntersect2D } from '../src
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url), 'utf8'));
 const arena = load('arena'), missionCfg = load('mission'), winch = load('winch');
+const DOCK = winch.flying_unit.parked_height_mm.value / 1000;
 const TYPES = ['green_beanbag', 'red_beanbag', 'foam_ball', 'cube_beanbag'];
 const HALF = 0.04, TOP = 2.0; // tebal dan tinggi tembok bawaan
 const FAR = { o: [99, 99, 9], p: [99, 99, 9], v: [0, 0, 0], w: [0, 0, 0], R: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
@@ -122,8 +123,8 @@ test('beanbag yang masih tergantung ditahan tembok saat drone menempel, tetap te
       load = Math.max(load, Math.hypot(...eng.winch.payloadWrench.force));
     }
   };
-  go([10, 2.5, 0.13], 0.5);
-  go([10, 2.5, 0.139], 6.1, { pickup: true, preferredPickupType: 'green_beanbag' });
+  go([10, 2.5, DOCK - 0.01], 0.5);
+  go([10, 2.5, DOCK - 0.001], 6.1, { pickup: true, preferredPickupType: 'green_beanbag' });
   go([10, 2.5, 0.75], 2.2);
   assert.equal(eng.carried.length, 6);
   go([10, 4.4, 0.75], 3);
